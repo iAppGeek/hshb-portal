@@ -1,9 +1,10 @@
 'use server'
 
-import { createStaff, updateStaff } from '@/db'
+import { createStaff, markStaffLeaver, updateStaff } from '@/db'
 import { runAction, type ActionResult } from '@/lib/action'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { canCreateStaff, canEditStaff } from '@/lib/permissions'
-import { staffSchema } from '@/lib/schemas'
+import { staffLeaverSchema, staffSchema } from '@/lib/schemas'
 
 export async function saveStaffAction(
   id: string | null,
@@ -30,5 +31,26 @@ export async function saveStaffAction(
     fallbackError: isCreate
       ? 'Failed to create staff member. Please try again.'
       : 'Failed to update staff member. Please try again.',
+  })
+}
+
+export async function markStaffLeaverAction(
+  staffId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  return runAction({
+    name: 'staff.mark-leaver',
+    permission: canEditStaff,
+    schema: staffLeaverSchema,
+    formData,
+    run: ({ left_on }) => markStaffLeaver(staffId, left_on, todayInSchoolTz()),
+    audit: {
+      entity: 'staff',
+      action: 'update',
+      entityId: () => staffId,
+      details: (_result, input) => ({ left_on: input.left_on }),
+    },
+    redirectTo: '/staff',
+    fallbackError: 'Failed to mark staff member as a leaver. Please try again.',
   })
 }

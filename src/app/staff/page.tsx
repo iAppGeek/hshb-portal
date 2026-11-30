@@ -1,4 +1,5 @@
 import { type Metadata } from 'next'
+import Link from 'next/link'
 
 import { requireSession } from '@/auth/require'
 import EmailDropdown from '@/clientComponents/EmailDropdown'
@@ -22,15 +23,21 @@ import StaffTable from './StaffTable'
 
 export const metadata: Metadata = { title: 'Staff' }
 
-export default async function StaffPage() {
+export default async function StaffPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ leavers?: string }>
+}) {
   const actor = await requireSession()
+  const { leavers } = await searchParams
+  const showLeavers = leavers === '1'
 
   const role = actor.role
   const canEdit = canEditStaff(role)
   const canCreate = canCreateStaff(role)
   const canSeeContact = canSeeStaffContact(role)
 
-  const staffRaw = await getAllStaffWithClasses()
+  const staffRaw = await getAllStaffWithClasses(showLeavers)
 
   const firstClass = (
     member: (typeof staffRaw)[number],
@@ -40,11 +47,13 @@ export default async function StaffPage() {
     compareClasses(firstClass(a), firstClass(b)),
   )
 
-  const teachingMembers = staff.filter((m) =>
+  // Leavers are listed with "Show leavers" but never emailed.
+  const currentStaff = staff.filter((m) => m.left_on === null)
+  const teachingMembers = currentStaff.filter((m) =>
     TEACHING_ROLES.includes(m.role as StaffRole),
   )
   const teacherBccEmails = staffEmailsForMailto(teachingMembers, canSeeContact)
-  const allStaffBccEmails = staffEmailsForMailto(staff, canSeeContact)
+  const allStaffBccEmails = staffEmailsForMailto(currentStaff, canSeeContact)
   const teacherMailtoHref = mailtoWithBcc(teacherBccEmails, {
     subject: 'Teachers & headteachers',
   })
@@ -93,6 +102,15 @@ export default async function StaffPage() {
           </div>
         }
       />
+
+      <div className="mb-4">
+        <Link
+          href={showLeavers ? '/staff' : '/staff?leavers=1'}
+          className="text-sm font-medium text-blue-600 hover:text-blue-800"
+        >
+          {showLeavers ? 'Hide leavers' : 'Show leavers'}
+        </Link>
+      </div>
 
       {staff.length === 0 ? (
         <EmptyState message="No staff found." />

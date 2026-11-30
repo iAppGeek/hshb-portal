@@ -280,6 +280,8 @@ export const staffSchema = z.object({
   personal_email: optionalEmail,
 })
 
+export const staffLeaverSchema = z.object({ left_on: isoDate })
+
 const guardianNewBase = z.object({
   mode: z.literal('new'),
   first_name: requiredString,

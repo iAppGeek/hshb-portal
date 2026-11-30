@@ -10,6 +10,7 @@ import {
   type NewStaffPayroll,
   type StaffPayroll,
 } from './schema'
+import { isCurrentStaff } from './staff'
 
 export type StaffPayrollRow = Snake<StaffPayroll>
 
@@ -28,9 +29,11 @@ export type StaffPayrollListItem = {
 }
 
 // Payroll rows are lazy (decision 14), so the list starts from staff and
-// attaches a record where one exists.
+// attaches a record where one exists. Leavers are left out: their records are
+// kept, but they no longer count towards compliance.
 export async function getStaffPayrollList(): Promise<StaffPayrollListItem[]> {
   const rows = await db.query.staff.findMany({
+    where: isCurrentStaff,
     columns: {
       id: true,
       title: true,

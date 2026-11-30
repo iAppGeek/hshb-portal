@@ -24,9 +24,10 @@ vi.mock('next-auth/providers/credentials', () => ({
 
 vi.mock('@/db', () => ({
   getStaffByEmail: vi.fn(),
+  getStaffById: vi.fn(),
 }))
 
-import { getStaffByEmail } from '@/db'
+import { getStaffByEmail, getStaffById } from '@/db'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -59,11 +60,24 @@ describe('signIn callback', () => {
     vi.mocked(getStaffByEmail).mockResolvedValue({
       id: 'staff-1',
       role: 'teacher',
+      left_on: null,
     } as any)
     const result = await capturedConfig.callbacks.signIn({
       user: { email: 'teacher@school.com' },
     })
     expect(result).toBe(true)
+  })
+
+  it('returns false for a leaver', async () => {
+    vi.mocked(getStaffByEmail).mockResolvedValue({
+      id: 'staff-1',
+      role: 'teacher',
+      left_on: '2026-11-01',
+    } as any)
+    const result = await capturedConfig.callbacks.signIn({
+      user: { email: 'teacher@school.com' },
+    })
+    expect(result).toBe(false)
   })
 
   it('returns false when user email is not in staff table', async () => {
@@ -91,13 +105,77 @@ describe('jwt callback', () => {
     })
     expect(result.role).toBe('admin')
     expect(result.staffId).toBe('staff-1')
+    expect(result.staffCheckedAt).toEqual(expect.any(Number))
   })
 
-  it('returns token unchanged on subsequent calls (no user)', async () => {
-    const token = { role: 'teacher', staffId: 'staff-2' }
+  it('returns the token unchanged within the recheck interval', async () => {
+    const token = {
+      role: 'teacher',
+      staffId: 'staff-2',
+      staffCheckedAt: Date.now() - 1000,
+    }
     const result = await capturedConfig.callbacks.jwt({ token })
     expect(result).toEqual(token)
-    expect(getStaffByEmail).not.toHaveBeenCalled()
+    expect(getStaffById).not.toHaveBeenCalled()
+  })
+
+  it('returns a token without a staff id unchanged', async () => {
+    const token = { email: 'nobody@school.com' }
+    const result = await capturedConfig.callbacks.jwt({ token })
+    expect(result).toEqual(token)
+    expect(getStaffById).not.toHaveBeenCalled()
+  })
+
+  it('rereads the staff record once the interval has passed and picks up a role change', async () => {
+    const { STAFF_RECHECK_MS } = await import('./config')
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 'staff-2',
+      role: 'admin',
+      left_on: null,
+    } as any)
+    const before = Date.now()
+    const result = await capturedConfig.callbacks.jwt({
+      token: {
+        role: 'teacher',
+        staffId: 'staff-2',
+        staffCheckedAt: before - STAFF_RECHECK_MS - 1,
+      },
+    })
+    expect(getStaffById).toHaveBeenCalledWith('staff-2')
+    expect(result.role).toBe('admin')
+    expect(result.staffCheckedAt).toBeGreaterThanOrEqual(before)
+  })
+
+  it('rereads a token from before the recheck was added', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 'staff-2',
+      role: 'teacher',
+      left_on: null,
+    } as any)
+    await capturedConfig.callbacks.jwt({
+      token: { role: 'teacher', staffId: 'staff-2' },
+    })
+    expect(getStaffById).toHaveBeenCalledWith('staff-2')
+  })
+
+  it('ends the session of a leaver', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 'staff-2',
+      role: 'teacher',
+      left_on: '2026-11-01',
+    } as any)
+    const result = await capturedConfig.callbacks.jwt({
+      token: { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 },
+    })
+    expect(result).toBeNull()
+  })
+
+  it('ends the session when the staff record is gone', async () => {
+    vi.mocked(getStaffById).mockResolvedValue(null)
+    const result = await capturedConfig.callbacks.jwt({
+      token: { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 },
+    })
+    expect(result).toBeNull()
   })
 })
 

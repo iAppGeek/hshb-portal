@@ -6,6 +6,7 @@ import type { getAllStaffWithClasses } from '@/db'
 import { sortClasses } from '@/lib/classes'
 import type { GridColumn, StackedRowSpec } from '@/lib/grid/columns'
 import { rowLink } from '@/lib/grid/styles'
+import { formatCalendarDate } from '@/lib/datetime'
 import { canSeeAllData } from '@/lib/permissions'
 import { roleLabels } from '@/lib/roleLabels'
 import type { StaffRole } from '@/types/next-auth'
@@ -25,6 +26,12 @@ type Props = {
 
 function classesOf(member: StaffMember): StaffClass[] {
   return sortClasses((member.classes as StaffClass[] | null) ?? [])
+}
+
+function leftText(member: StaffMember): string | null {
+  return member.left_on === null
+    ? null
+    : `Left ${formatCalendarDate(member.left_on)}`
 }
 
 function classesText(member: StaffMember): string {
@@ -47,6 +54,7 @@ export default function StaffTable({
 }: Props): ReactElement {
   const showDisabled = canEdit === false && canSeeAllData(role)
   const showActions = canEdit || canSeeAllData(role)
+  const anyLeavers = staff.some((m) => m.left_on !== null)
 
   const editAction = (member: StaffMember): ReactElement => (
     <PermissionedLink
@@ -122,6 +130,17 @@ export default function StaffTable({
       : []),
     { id: 'class', header: 'Class', cell: (m) => classesText(m) },
     { id: 'room', header: 'Room', cell: (m) => roomText(m) },
+    ...(anyLeavers
+      ? [
+          {
+            id: 'left',
+            header: 'Left',
+            className: 'whitespace-nowrap',
+            cell: (m: StaffMember) =>
+              m.left_on === null ? '—' : formatCalendarDate(m.left_on),
+          },
+        ]
+      : []),
     ...(showActions
       ? [{ id: 'actions', header: 'Actions', cell: editAction }]
       : []),
@@ -138,6 +157,7 @@ export default function StaffTable({
       </a>,
       classesText(m),
       roomText(m),
+      ...(m.left_on === null ? [] : [leftText(m)]),
       ...(canSeeContact
         ? [
             m.contact_number ? (

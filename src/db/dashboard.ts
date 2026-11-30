@@ -24,6 +24,7 @@ import {
   studentClasses,
   students,
 } from './schema'
+import { isCurrentStaff } from './staff'
 
 export type DashboardStats = {
   /** Active students; for a teacher, the ones in their classes. */
@@ -90,7 +91,10 @@ export async function getDashboardStats(
     .select({
       studentCount: db.$count(students, studentFilter),
       classCount: db.$count(classes, classFilter),
-      teacherCount: db.$count(staff, inArray(staff.role, TEACHING_ROLES)),
+      teacherCount: db.$count(
+        staff,
+        and(inArray(staff.role, TEACHING_ROLES), isCurrentStaff),
+      ),
       incidentCount: db.$count(incidents),
       lessonPlansToday: db.$count(
         lessonPlans,

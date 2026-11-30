@@ -28,6 +28,7 @@ const mockStaff: StaffMember[] = [
     email: 'jane@school.com',
     contact_number: '07700 900001',
     personal_email: 'jane@gmail.com',
+    left_on: null,
     classes: [{ id: 'class-1', name: 'Year 3A', room_number: 'R12' }],
   },
   {
@@ -40,6 +41,7 @@ const mockStaff: StaffMember[] = [
     email: 'bob@school.com',
     contact_number: null,
     personal_email: null,
+    left_on: null,
     classes: [],
   },
 ] as unknown as StaffMember[]
@@ -169,5 +171,35 @@ describe('StaffTable', () => {
       />,
     )
     expect(screen.queryAllByRole('row')).toHaveLength(1) // header row only
+  })
+
+  it('has no Left column when nobody listed has left', () => {
+    render(
+      <StaffTable
+        staff={mockStaff}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+      />,
+    )
+    expect(
+      screen.queryByRole('columnheader', { name: 'Left' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows a leaver's last working day", () => {
+    render(
+      <StaffTable
+        staff={[mockStaff[0], { ...mockStaff[1], left_on: '2026-11-20' }]}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+      />,
+    )
+    expect(
+      screen.getByRole('columnheader', { name: 'Left' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('20/11/2026')).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('Left 20/11/2026')
   })
 })

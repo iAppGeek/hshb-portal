@@ -15,5 +15,7 @@ declare module 'next-auth/jwt' {
   interface JWT {
     role?: StaffRole
     staffId?: string
+    /** When the staff record was last read, in ms since the epoch. */
+    staffCheckedAt?: number
   }
 }

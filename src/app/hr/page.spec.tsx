@@ -16,6 +16,11 @@ vi.mock('next/navigation', async (importOriginal) => ({
 vi.mock('./_components/StaffPayrollList', () => ({
   default: () => <div data-testid="staff-payroll-list" />,
 }))
+vi.mock('./_components/LeaversPastRetention', () => ({
+  default: ({ today }: { today: string }) => (
+    <div data-testid="leavers-past-retention" data-today={today} />
+  ),
+}))
 
 function mockRole(role: string | null): void {
   vi.mocked(auth).mockResolvedValue(
@@ -49,5 +54,14 @@ describe('HrPage', () => {
 
     expect(screen.getByRole('heading', { name: 'HR' })).toBeTruthy()
     expect(screen.getByTestId('staff-payroll-list')).toBeTruthy()
+  })
+
+  it("checks for leavers past retention as of today's date", async () => {
+    mockRole('admin')
+    render(await HrPage())
+
+    expect(screen.getByTestId('leavers-past-retention').dataset.today).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    )
   })
 })

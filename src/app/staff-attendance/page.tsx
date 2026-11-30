@@ -84,7 +84,7 @@ export default async function StaffAttendancePage({
   const defaultTime = isToday ? currentTime : defaultSignInTimeFor(selectedDate)
 
   const [allStaff, attendanceRecords, classes] = await Promise.all([
-    getAllStaff(),
+    getAllStaff({ notLeftBefore: selectedDate }),
     getStaffAttendanceByDate(selectedDate),
     getAllClasses(),
   ])

@@ -103,6 +103,10 @@ export const staff = pgTable(
     displayName: text(),
     personalEmail: text(),
     title: text().default('Ms').notNull(),
+    // The leaver's last working day; null while they still work here. A
+    // leaver can't sign in and drops off current lists, but their history and
+    // HR record are kept until the retention period has passed.
+    leftOn: date(),
   },
   (t) => [
     unique('staff_email_key').on(t.email),

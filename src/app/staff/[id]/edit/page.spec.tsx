@@ -30,6 +30,16 @@ vi.mock('../../StaffForm', () => ({
 
 vi.mock('../../actions', () => ({ saveStaffAction: vi.fn() }))
 
+vi.mock('./StaffLeaverSection', () => ({
+  default: ({ staffId, today }: { staffId: string; today: string }) => (
+    <div
+      data-testid="leaver-section"
+      data-staff-id={staffId}
+      data-today={today}
+    />
+  ),
+}))
+
 import { auth } from '@/auth'
 import { getStaffById } from '@/db'
 
@@ -45,6 +55,7 @@ const mockStaff = {
   display_name: null,
   contact_number: null,
   personal_email: null,
+  left_on: null,
 }
 
 beforeEach(() => {
@@ -102,5 +113,37 @@ describe('EditStaffPage', () => {
 
     render(await EditStaffPage({ params }))
     expect(screen.getByText('StaffForm:Smith,Alice')).toBeTruthy()
+  })
+
+  it('offers to mark a current staff member as a leaver', async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-9' },
+    } as any)
+
+    render(await EditStaffPage({ params }))
+
+    const section = screen.getByTestId('leaver-section')
+    expect(section.dataset.staffId).toBe('staff-1')
+    expect(section.dataset.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(screen.queryByText(/Last working day/)).not.toBeInTheDocument()
+  })
+
+  it('shows when a leaver left, with a link to their HR record for admins', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      ...mockStaff,
+      left_on: '2026-11-20',
+    } as any)
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-9' },
+    } as any)
+
+    render(await EditStaffPage({ params }))
+
+    expect(screen.getByText('Last working day 20/11/2026')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'HR record' })).toHaveAttribute(
+      'href',
+      '/hr/staff/staff-1',
+    )
+    expect(screen.queryByTestId('leaver-section')).not.toBeInTheDocument()
   })
 })

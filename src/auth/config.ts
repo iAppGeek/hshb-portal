@@ -3,9 +3,15 @@ import type { Provider } from '@auth/core/providers'
 import Credentials from 'next-auth/providers/credentials'
 import MicrosoftEntraID from 'next-auth/providers/microsoft-entra-id'
 
-import { getStaffByEmail } from '@/db'
+import { getStaffByEmail, getStaffById } from '@/db'
 import { env } from '@/env.server'
 import { StaffRole } from '@/types/next-auth'
+
+/**
+ * How often a session re-reads its staff record. A leaver, or a removed
+ * record, is signed out at the next check; a changed role takes effect then.
+ */
+export const STAFF_RECHECK_MS = 5 * 60 * 1000
 
 const providers: Provider[] = [
   MicrosoftEntraID({
@@ -23,7 +29,7 @@ if (env.E2E_TEST && env.NODE_ENV !== 'production') {
       async authorize(credentials) {
         if (credentials?.password !== env.E2E_TEST_SECRET) return null
         const staff = await getStaffByEmail(credentials.email as string)
-        if (!staff) return null
+        if (!staff || staff.left_on !== null) return null
         return {
           id: staff.id,
           email: staff.email,
@@ -39,18 +45,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async signIn({ user }) {
       if (!user.email) return false
-      const staff = await getStaffByEmail(user.email) // TODO fix types here
-      return !!staff
+      const staff = await getStaffByEmail(user.email)
+      return staff !== null && staff.left_on === null
     },
     async jwt({ token, user }) {
       // user is only present on first sign-in
       if (user?.email) {
         const staff = await getStaffByEmail(user.email)
         if (staff) {
-          token.role = staff.role
+          token.role = staff.role as StaffRole
           token.staffId = staff.id
+          token.staffCheckedAt = Date.now()
         }
+        return token
       }
+
+      const { staffId, staffCheckedAt } = token
+      if (typeof staffId !== 'string') return token
+      const checkedAt = typeof staffCheckedAt === 'number' ? staffCheckedAt : 0
+      if (Date.now() - checkedAt < STAFF_RECHECK_MS) return token
+
+      const staff = await getStaffById(staffId)
+      // Returning null ends the session.
+      if (!staff || staff.left_on !== null) return null
+      token.role = staff.role as StaffRole
+      token.staffCheckedAt = Date.now()
       return token
     },
     async session({ session, token }) {

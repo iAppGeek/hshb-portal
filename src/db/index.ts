@@ -22,7 +22,10 @@ export {
   getTeachers,
   createStaff,
   updateStaff,
+  markStaffLeaver,
+  getLeaversPastRetention,
 } from './staff'
+export type { LeaverPastRetention } from './staff'
 export {
   getAllStudents,
   getStudentsForList,

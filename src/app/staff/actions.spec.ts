@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import { getActor } from '@/auth/require'
-import { createStaff, logAuditEvent, updateStaff } from '@/db'
+import { createStaff, logAuditEvent, markStaffLeaver, updateStaff } from '@/db'
+import { DbError } from '@/lib/db-error'
 
-import { saveStaffAction } from './actions'
+import { markStaffLeaverAction, saveStaffAction } from './actions'
 
 vi.mock('@/auth/require', () => ({ getActor: vi.fn() }))
 
@@ -17,6 +18,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 vi.mock('@/db', () => ({
   createStaff: vi.fn(),
   updateStaff: vi.fn(),
+  markStaffLeaver: vi.fn(),
   logAuditEvent: vi.fn(),
 }))
 
@@ -229,5 +231,70 @@ describe('saveStaffAction (update)', () => {
         entityId: 'staff-1',
       }),
     )
+  })
+
+  describe('markStaffLeaverAction', () => {
+    it('returns error when not authorised', async () => {
+      vi.mocked(getActor).mockResolvedValue({
+        staffId: 'teacher-1',
+        role: 'teacher',
+        name: null,
+        email: '',
+      } as any)
+
+      const result = await markStaffLeaverAction(
+        'staff-1',
+        makeFormData({ left_on: '2026-11-20' }),
+      )
+      expect(result).toEqual({ error: 'Not authorised' })
+      expect(markStaffLeaver).not.toHaveBeenCalled()
+    })
+
+    it('rejects a missing leaving date', async () => {
+      const result = await markStaffLeaverAction(
+        'staff-1',
+        makeFormData({ left_on: '' }),
+      )
+      expect(result).toMatchObject({
+        fieldErrors: { left_on: expect.any(String) },
+      })
+      expect(markStaffLeaver).not.toHaveBeenCalled()
+    })
+
+    it("marks the leaver as of today's date, audits it and goes back to the staff list", async () => {
+      vi.mocked(markStaffLeaver).mockResolvedValue(undefined)
+
+      await expect(
+        markStaffLeaverAction(
+          'staff-1',
+          makeFormData({ left_on: '2026-11-20' }),
+        ),
+      ).rejects.toThrow('NEXT_REDIRECT:/staff')
+
+      expect(markStaffLeaver).toHaveBeenCalledWith(
+        'staff-1',
+        '2026-11-20',
+        expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      )
+      expect(logAuditEvent).toHaveBeenCalledWith({
+        staffId: 'admin-1',
+        action: 'update',
+        entity: 'staff',
+        entityId: 'staff-1',
+        details: { left_on: '2026-11-20' },
+      })
+    })
+
+    it('shows the message of a rule the input breaks', async () => {
+      vi.mocked(markStaffLeaver).mockRejectedValue(
+        new DbError('This staff member has already left.'),
+      )
+
+      const result = await markStaffLeaverAction(
+        'staff-1',
+        makeFormData({ left_on: '2026-11-20' }),
+      )
+      expect(result).toEqual({ error: 'This staff member has already left.' })
+    })
   })
 })

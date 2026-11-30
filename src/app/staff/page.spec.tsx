@@ -16,6 +16,16 @@ vi.mock('@/db', () => ({
   getAllStaffWithClasses: vi.fn(),
 }))
 
+const emailGroups = vi.hoisted(() => ({
+  current: [] as { label: string; emails: string[] }[],
+}))
+vi.mock('@/clientComponents/EmailDropdown', () => ({
+  default: ({ groups }: { groups: { label: string; emails: string[] }[] }) => {
+    emailGroups.current = groups
+    return null
+  },
+}))
+
 import { auth } from '@/auth'
 import { getAllStaffWithClasses } from '@/db'
 
@@ -39,6 +49,7 @@ const mockStaff = [
     email: 'jane@school.com',
     contact_number: '07700 900001',
     personal_email: 'jane@gmail.com',
+    left_on: null,
     classes: [
       { id: 'class-1', name: 'Year 3A', room_number: 'R12', year_group: '3' },
     ],
@@ -53,6 +64,7 @@ const mockStaff = [
     email: 'bob@school.com',
     contact_number: null,
     personal_email: null,
+    left_on: null,
     classes: [],
   },
 ]
@@ -61,27 +73,29 @@ describe('StaffPage', () => {
   it('redirects to login when not authenticated', async () => {
     vi.mocked(auth).mockResolvedValue(null as any)
 
-    await expect(StaffPage()).rejects.toThrow('NEXT_REDIRECT:/login')
+    await expect(
+      StaffPage({ searchParams: Promise.resolve({}) }),
+    ).rejects.toThrow('NEXT_REDIRECT:/login')
   })
 
   it('renders the Staff heading', async () => {
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('Staff')).toBeTruthy()
   })
 
   it('shows empty state when no staff exist', async () => {
     vi.mocked(getAllStaffWithClasses).mockResolvedValue([])
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('No staff found.')).toBeTruthy()
   })
 
   it('renders staff first/last names, display name, roles, and emails', async () => {
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     // Full name shown in primary td; 'Jane Smith' also matches display_name column
     expect(screen.getAllByText('Jane Smith').length).toBeGreaterThan(0)
     // Bob has no display_name; last name appears directly in the desktop-only column
@@ -97,7 +111,7 @@ describe('StaffPage', () => {
   it('shows the Title column with each staff title', async () => {
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('Title')).toBeTruthy()
     expect(screen.getAllByText('Mrs').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Mr').length).toBeGreaterThan(0)
@@ -106,7 +120,7 @@ describe('StaffPage', () => {
   it('shows class name and room number for teachers', async () => {
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('Year 3A')).toBeTruthy()
     expect(screen.getByText('R12')).toBeTruthy()
   })
@@ -114,7 +128,7 @@ describe('StaffPage', () => {
   it('shows dash for staff with no class assigned', async () => {
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     // Bob Jones has no classes — expect em-dash placeholders in class/room columns
     const dashes = screen.getAllByText('—')
     expect(dashes.length).toBeGreaterThan(0)
@@ -126,7 +140,7 @@ describe('StaffPage', () => {
     } as any)
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.queryByText('Contact')).toBeNull()
     expect(screen.queryByText('07700 900001')).toBeNull()
     expect(screen.queryByText('Personal Email')).toBeNull()
@@ -139,7 +153,7 @@ describe('StaffPage', () => {
     } as any)
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('Contact')).toBeTruthy()
     expect(screen.getByText('Personal Email')).toBeTruthy()
     // Contact number appears in both mobile card and desktop column
@@ -154,7 +168,7 @@ describe('StaffPage', () => {
     } as any)
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('Contact')).toBeTruthy()
     // Contact number appears in both mobile card and desktop column
     expect(screen.getAllByText('07700 900001').length).toBeGreaterThan(0)
@@ -166,7 +180,7 @@ describe('StaffPage', () => {
     } as any)
     vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
     expect(screen.getByText('Contact')).toBeTruthy()
     // Contact number appears in both mobile card and desktop column
     expect(screen.getAllByText('07700 900001').length).toBeGreaterThan(0)
@@ -186,7 +200,7 @@ describe('StaffPage', () => {
       member('s4', 'Walsh', { name: 'GCSE I', year_group: 'GCSE' }),
     ] as any)
 
-    render(await StaffPage())
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
 
     const text = document.body.textContent ?? ''
     const order = ['Xylo', 'Walsh', 'Zeta', 'Yarrow'].map((name) =>
@@ -194,5 +208,48 @@ describe('StaffPage', () => {
     )
     expect(order.every((at) => at >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('lists current staff only by default, with a link to show leavers', async () => {
+    vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
+
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
+
+    expect(getAllStaffWithClasses).toHaveBeenCalledWith(false)
+    expect(screen.getByRole('link', { name: 'Show leavers' })).toHaveAttribute(
+      'href',
+      '/staff?leavers=1',
+    )
+  })
+
+  it('includes leavers with ?leavers=1, with a link to hide them', async () => {
+    vi.mocked(getAllStaffWithClasses).mockResolvedValue(mockStaff as any)
+
+    render(await StaffPage({ searchParams: Promise.resolve({ leavers: '1' }) }))
+
+    expect(getAllStaffWithClasses).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('link', { name: 'Hide leavers' })).toHaveAttribute(
+      'href',
+      '/staff',
+    )
+  })
+
+  it('leaves leavers out of the email lists', async () => {
+    vi.mocked(getAllStaffWithClasses).mockResolvedValue([
+      mockStaff[0],
+      {
+        ...mockStaff[1],
+        id: 'staff-left',
+        role: 'teacher',
+        email: 'gone@school.com',
+        left_on: '2026-11-01',
+      },
+    ] as any)
+
+    render(await StaffPage({ searchParams: Promise.resolve({ leavers: '1' }) }))
+
+    const allEmails = emailGroups.current.flatMap((g) => g.emails)
+    expect(allEmails).not.toContain('gone@school.com')
+    expect(allEmails).toContain('jane@school.com')
   })
 })

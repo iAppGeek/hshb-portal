@@ -186,7 +186,7 @@ export default async function ReportsPage({
   if (mode === 'day') {
     const [staff, staffAttendedCount, attendanceRows, registers, enrolments] =
       await Promise.all([
-        getAllStaff(),
+        getAllStaff({ notLeftBefore: selectedDate }),
         getStaffAttendedCount(selectedDate),
         getAttendanceByDateRange(selectedDate, selectedDate),
         getRegistersByDateRange(selectedDate, selectedDate),
@@ -357,7 +357,7 @@ export async function PeriodReportSection({
       getAttendanceByDateRange(startDate, endDate),
       getRegistersByDateRange(startDate, endDate),
       getEnrolmentsInRange(startDate, endDate),
-      getAllStaff(),
+      getAllStaff({ notLeftBefore: startDate }),
       getIncidentCountsByDateRange(startDate, endDate),
       getWorstAttenders(startDate, endDate),
     ])
