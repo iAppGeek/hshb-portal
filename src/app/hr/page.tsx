@@ -5,7 +5,7 @@ import { todayInSchoolTz } from '@/lib/datetime'
 
 import PageHeader from '../_components/PageHeader'
 
-import LeaversPastRetention from './_components/LeaversPastRetention'
+import LeaversList from './_components/LeaversList'
 import StaffPayrollList from './_components/StaffPayrollList'
 
 export const metadata: Metadata = { title: 'HR' }
@@ -17,9 +17,9 @@ export default async function HrPage(): Promise<React.ReactElement> {
     <div>
       <PageHeader title="HR" subtitle="Staff payroll and compliance records." />
 
-      <LeaversPastRetention today={todayInSchoolTz()} />
-
       <StaffPayrollList />
+
+      <LeaversList today={todayInSchoolTz()} />
     </div>
   )
 }

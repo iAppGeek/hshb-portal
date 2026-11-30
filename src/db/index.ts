@@ -23,9 +23,11 @@ export {
   createStaff,
   updateStaff,
   markStaffLeaver,
+  getLeavers,
   getLeaversPastRetention,
+  getStaffWorkingBetween,
 } from './staff'
-export type { LeaverPastRetention } from './staff'
+export type { Leaver, LeaverPastRetention, UnassignedClass } from './staff'
 export {
   getAllStudents,
   getStudentsForList,

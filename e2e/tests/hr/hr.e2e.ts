@@ -29,6 +29,7 @@ test.describe('HR', () => {
       last_name: `E2EHrStaff${suffix}`,
       email: staffEmail,
       role: 'teacher',
+      started_on: '2020-09-01',
     })
   })
 
@@ -391,6 +392,7 @@ test.describe('HR', () => {
       last_name: `E2EHrLongName${'x'.repeat(60)}`,
       email: longNameEmail,
       role: 'teacher',
+      started_on: '2020-09-01',
     })
     try {
       await expectEditOnScreen(page, staffId)

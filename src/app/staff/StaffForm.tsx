@@ -24,6 +24,7 @@ export type StaffRow = {
   display_name: string | null
   contact_number: string | null
   personal_email: string | null
+  started_on: string
 }
 
 const ROLES = Object.entries(roleLabels).map(([value, label]) => ({
@@ -33,12 +34,15 @@ const ROLES = Object.entries(roleLabels).map(([value, label]) => ({
 
 type Props = {
   initial?: StaffRow
+  /** Today in the school's timezone: a new member's default start date. */
+  today: string
   action: (formData: FormData) => Promise<ActionResult>
   submitLabel: string
 }
 
 export default function StaffForm({
   initial,
+  today,
   action,
   submitLabel,
 }: Props): React.ReactElement {
@@ -112,6 +116,15 @@ export default function StaffForm({
             type="email"
             defaultValue={initial?.personal_email}
             error={fieldError('personal_email')}
+          />
+          <TextField
+            label="Start date"
+            name="started_on"
+            type="date"
+            required
+            defaultValue={initial?.started_on ?? today}
+            hint="Their first working day. Lists and reports for earlier dates leave them out."
+            error={fieldError('started_on')}
           />
         </FormGrid>
       </FormSection>

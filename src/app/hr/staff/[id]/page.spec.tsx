@@ -57,6 +57,7 @@ beforeEach(() => {
     title: 'Dr',
     first_name: 'Ann',
     last_name: 'Lee',
+    left_on: null,
   } as never)
   vi.mocked(getAllStaff).mockResolvedValue([
     { id: 'a1', first_name: 'Ada', last_name: 'Admin' },
@@ -143,6 +144,32 @@ describe('StaffPayrollPage', () => {
     expect(screen.getByText('Payroll and compliance record.')).toBeTruthy()
     expect(screen.getByTestId('form').textContent).toBe(
       'has-record|Ada Admin|-|function',
+    )
+  })
+
+  it('says when a leaver left and how long the record is kept, with no compliance status', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 's1',
+      title: 'Dr',
+      first_name: 'Ann',
+      last_name: 'Lee',
+      left_on: '2024-02-29',
+    } as never)
+    vi.mocked(getStaffPayrollByStaffId).mockResolvedValue({
+      id: 'p1',
+      job_role: 'teacher',
+      id_verified: false,
+      dbs_verified: false,
+    } as never)
+
+    render(await StaffPayrollPage({ params }))
+
+    expect(screen.getByTestId('hr-leaver-notice')).toHaveTextContent(
+      'Left on 29/02/2024. This record is kept until 01/03/2030.',
+    )
+    expect(screen.queryByRole('region', { name: 'HR status' })).toBeNull()
+    expect(screen.getByTestId('form').textContent).toBe(
+      'has-record|-|-|function',
     )
   })
 })

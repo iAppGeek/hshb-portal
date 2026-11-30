@@ -13,7 +13,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 }))
 
 vi.mock('@/db', () => ({
-  getAllStaff: vi.fn(),
+  getStaffWorkingBetween: vi.fn(),
   getStaffAttendedCount: vi.fn(),
   getStaffAttendanceByDateRange: vi.fn(),
   getAttendanceByDateRange: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock('./_components/PeriodReport', () => ({
 
 import { auth } from '@/auth'
 import {
-  getAllStaff,
+  getStaffWorkingBetween,
   getStaffAttendedCount,
   getStaffAttendanceByDateRange,
   getAttendanceByDateRange,
@@ -107,7 +107,7 @@ beforeEach(() => {
     user: { role: 'admin', staffId: 'staff-1' },
   } as any)
   // Day mode defaults
-  vi.mocked(getAllStaff).mockResolvedValue([])
+  vi.mocked(getStaffWorkingBetween).mockResolvedValue([])
   vi.mocked(getStaffAttendedCount).mockResolvedValue(0)
   vi.mocked(getAttendanceByDateRange).mockResolvedValue([])
   vi.mocked(getRegistersByDateRange).mockResolvedValue([])
@@ -186,6 +186,11 @@ describe('ReportsPage', () => {
       '2024-01-15',
     )
     expect(getStaffAttendedCount).toHaveBeenCalledWith('2024-01-15')
+    // Only staff working that day: not yet started or already left is out.
+    expect(getStaffWorkingBetween).toHaveBeenCalledWith(
+      '2024-01-15',
+      '2024-01-15',
+    )
     expect(getWorstAttenders).not.toHaveBeenCalled()
   })
 
@@ -232,6 +237,11 @@ describe('ReportsPage', () => {
       '2024-03-31',
     )
     expect(getWorstAttenders).toHaveBeenCalledWith('2024-03-01', '2024-03-31')
+    // Anyone who worked at least one day of the period.
+    expect(getStaffWorkingBetween).toHaveBeenCalledWith(
+      '2024-03-01',
+      '2024-03-31',
+    )
   })
 
   // ── Range mode ──────────────────────────────────────────────────────────

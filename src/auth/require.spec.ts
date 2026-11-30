@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { redirect } from 'next/navigation'
 
 import { auth } from '@/auth'
+import { getStaffById } from '@/db'
 
 import { getActor, requireSession, requireRole } from './require'
 
 vi.mock('@/auth', () => ({ auth: vi.fn() }))
+vi.mock('@/db', () => ({ getStaffById: vi.fn() }))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   redirect: vi.fn((path: string) => {
@@ -74,6 +76,47 @@ describe('getActor', () => {
     await getActor()
 
     expect(mockRedirect).not.toHaveBeenCalled()
+  })
+})
+
+describe('getActor with verifyStaff', () => {
+  beforeEach(() => {
+    mockAuth.mockResolvedValue(
+      session({
+        staffId: 'staff-1',
+        role: 'teacher',
+        name: 'Tom',
+        email: 'tom@example.com',
+      }) as never,
+    )
+  })
+
+  it('returns the actor when they still work here', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({ left_on: null } as never)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toMatchObject({
+      staffId: 'staff-1',
+    })
+    expect(getStaffById).toHaveBeenCalledWith('staff-1')
+  })
+
+  it('returns null for a leaver whose session is still open', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      left_on: '2026-11-20',
+    } as never)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toBeNull()
+  })
+
+  it('returns null when the staff record is gone', async () => {
+    vi.mocked(getStaffById).mockResolvedValue(null)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toBeNull()
+  })
+
+  it('does not read the staff record without verifyStaff', async () => {
+    await getActor()
+    expect(getStaffById).not.toHaveBeenCalled()
   })
 })
 

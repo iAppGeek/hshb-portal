@@ -631,11 +631,29 @@ describe('staffSchema', () => {
       display_name: '',
       contact_number: '',
       personal_email: '',
+      started_on: '2026-09-01',
     })
     expect(result.title).toBe('Mrs')
+    expect(result.started_on).toBe('2026-09-01')
     expect(result.display_name).toBeNull()
     expect(result.contact_number).toBeNull()
     expect(result.personal_email).toBeNull()
+  })
+
+  it('requires a start date', () => {
+    expect(
+      staffSchema.safeParse({
+        title: 'Ms',
+        first_name: 'Jane',
+        last_name: 'Smith',
+        email: 'jane@school.com',
+        role: 'teacher',
+        display_name: '',
+        contact_number: '',
+        personal_email: '',
+        started_on: '',
+      }).success,
+    ).toBe(false)
   })
 
   it('requires a title', () => {

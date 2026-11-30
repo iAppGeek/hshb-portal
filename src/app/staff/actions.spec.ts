@@ -51,6 +51,7 @@ const createFields = {
   display_name: '',
   contact_number: '',
   personal_email: '',
+  started_on: '2026-09-01',
 }
 
 const updateFields = {
@@ -98,6 +99,7 @@ describe('saveStaffAction (create)', () => {
       display_name: null,
       contact_number: null,
       personal_email: null,
+      started_on: '2026-09-01',
     })
   })
 
@@ -173,6 +175,7 @@ describe('saveStaffAction (update)', () => {
       display_name: 'Ms Smith',
       contact_number: '07700 900001',
       personal_email: 'alice@gmail.com',
+      started_on: '2026-09-01',
     })
   })
 
@@ -261,8 +264,10 @@ describe('saveStaffAction (update)', () => {
       expect(markStaffLeaver).not.toHaveBeenCalled()
     })
 
-    it("marks the leaver as of today's date, audits it and goes back to the staff list", async () => {
-      vi.mocked(markStaffLeaver).mockResolvedValue(undefined)
+    it("marks the leaver as of today's date, by the signed-in admin, audits the classes they came off and goes back to the staff list", async () => {
+      vi.mocked(markStaffLeaver).mockResolvedValue([
+        { id: 'class-1', name: 'Alpha' },
+      ])
 
       await expect(
         markStaffLeaverAction(
@@ -271,18 +276,39 @@ describe('saveStaffAction (update)', () => {
         ),
       ).rejects.toThrow('NEXT_REDIRECT:/staff')
 
-      expect(markStaffLeaver).toHaveBeenCalledWith(
-        'staff-1',
-        '2026-11-20',
-        expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      )
+      expect(markStaffLeaver).toHaveBeenCalledWith({
+        id: 'staff-1',
+        leftOn: '2026-11-20',
+        today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        markedBy: 'admin-1',
+      })
       expect(logAuditEvent).toHaveBeenCalledWith({
         staffId: 'admin-1',
         action: 'update',
         entity: 'staff',
         entityId: 'staff-1',
-        details: { left_on: '2026-11-20' },
+        details: { left_on: '2026-11-20', unassigned_classes: ['Alpha'] },
       })
+    })
+
+    it('shows the refusal when an admin tries to mark themselves', async () => {
+      vi.mocked(markStaffLeaver).mockRejectedValue(
+        new DbError(
+          "You can't mark yourself as a leaver. Ask another admin to do it.",
+        ),
+      )
+
+      const result = await markStaffLeaverAction(
+        'admin-1',
+        makeFormData({ left_on: '2026-11-20' }),
+      )
+      expect(result).toEqual({
+        error:
+          "You can't mark yourself as a leaver. Ask another admin to do it.",
+      })
+      expect(markStaffLeaver).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'admin-1', markedBy: 'admin-1' }),
+      )
     })
 
     it('shows the message of a rule the input breaks', async () => {

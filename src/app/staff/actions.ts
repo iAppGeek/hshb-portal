@@ -43,12 +43,21 @@ export async function markStaffLeaverAction(
     permission: canEditStaff,
     schema: staffLeaverSchema,
     formData,
-    run: ({ left_on }) => markStaffLeaver(staffId, left_on, todayInSchoolTz()),
+    run: ({ left_on }, { actor }) =>
+      markStaffLeaver({
+        id: staffId,
+        leftOn: left_on,
+        today: todayInSchoolTz(),
+        markedBy: actor.staffId,
+      }),
     audit: {
       entity: 'staff',
       action: 'update',
       entityId: () => staffId,
-      details: (_result, input) => ({ left_on: input.left_on }),
+      details: (unassigned, input) => ({
+        left_on: input.left_on,
+        unassigned_classes: unassigned.map((c) => c.name),
+      }),
     },
     redirectTo: '/staff',
     fallbackError: 'Failed to mark staff member as a leaver. Please try again.',

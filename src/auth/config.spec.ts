@@ -170,6 +170,40 @@ describe('jwt callback', () => {
     expect(result).toBeNull()
   })
 
+  it('keeps the session, unchanged, when the recheck lookup fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getStaffById).mockRejectedValue(new Error('connection refused'))
+    const token = { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 }
+
+    const result = await capturedConfig.callbacks.jwt({ token: { ...token } })
+
+    expect(result).toEqual(token)
+    expect(error).toHaveBeenCalledWith(
+      '[auth.staff-recheck]',
+      expect.objectContaining({ message: 'connection refused' }),
+    )
+    error.mockRestore()
+  })
+
+  it('retries the recheck on the next request after a failed lookup', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getStaffById)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({
+        id: 'staff-2',
+        role: 'teacher',
+        left_on: '2026-11-01',
+      } as any)
+    const token = { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 }
+
+    const first = await capturedConfig.callbacks.jwt({ token })
+    const second = await capturedConfig.callbacks.jwt({ token: first })
+
+    expect(first).not.toBeNull()
+    expect(second).toBeNull()
+    vi.mocked(console.error).mockRestore()
+  })
+
   it('ends the session when the staff record is gone', async () => {
     vi.mocked(getStaffById).mockResolvedValue(null)
     const result = await capturedConfig.callbacks.jwt({

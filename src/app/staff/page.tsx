@@ -27,7 +27,7 @@ export default async function StaffPage({
   searchParams,
 }: {
   searchParams: Promise<{ leavers?: string }>
-}) {
+}): Promise<React.ReactElement> {
   const actor = await requireSession()
   const { leavers } = await searchParams
   const showLeavers = leavers === '1'

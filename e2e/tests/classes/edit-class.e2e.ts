@@ -28,6 +28,7 @@ test.describe('Edit class', () => {
       last_name: lastName,
       email,
       role: 'teacher',
+      started_on: '2020-09-01',
     })
   }
 

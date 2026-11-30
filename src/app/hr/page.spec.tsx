@@ -16,9 +16,9 @@ vi.mock('next/navigation', async (importOriginal) => ({
 vi.mock('./_components/StaffPayrollList', () => ({
   default: () => <div data-testid="staff-payroll-list" />,
 }))
-vi.mock('./_components/LeaversPastRetention', () => ({
+vi.mock('./_components/LeaversList', () => ({
   default: ({ today }: { today: string }) => (
-    <div data-testid="leavers-past-retention" data-today={today} />
+    <div data-testid="leavers-list" data-today={today} />
   ),
 }))
 
@@ -56,12 +56,17 @@ describe('HrPage', () => {
     expect(screen.getByTestId('staff-payroll-list')).toBeTruthy()
   })
 
-  it("checks for leavers past retention as of today's date", async () => {
+  it("lists leavers after current staff, as of today's date", async () => {
     mockRole('admin')
-    render(await HrPage())
+    const { container } = render(await HrPage())
 
-    expect(screen.getByTestId('leavers-past-retention').dataset.today).toMatch(
-      /^\d{4}-\d{2}-\d{2}$/,
-    )
+    const list = screen.getByTestId('staff-payroll-list')
+    const leavers = screen.getByTestId('leavers-list')
+    expect(leavers.dataset.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    // Leavers come last on the page, after the current staff.
+    expect(
+      list.compareDocumentPosition(leavers) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 })

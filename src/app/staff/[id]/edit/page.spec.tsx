@@ -31,10 +31,19 @@ vi.mock('../../StaffForm', () => ({
 vi.mock('../../actions', () => ({ saveStaffAction: vi.fn() }))
 
 vi.mock('./StaffLeaverSection', () => ({
-  default: ({ staffId, today }: { staffId: string; today: string }) => (
+  default: ({
+    staffId,
+    startedOn,
+    today,
+  }: {
+    staffId: string
+    startedOn: string
+    today: string
+  }) => (
     <div
       data-testid="leaver-section"
       data-staff-id={staffId}
+      data-started-on={startedOn}
       data-today={today}
     />
   ),
@@ -56,6 +65,7 @@ const mockStaff = {
   contact_number: null,
   personal_email: null,
   left_on: null,
+  started_on: '2024-09-01',
 }
 
 beforeEach(() => {
@@ -125,6 +135,7 @@ describe('EditStaffPage', () => {
     const section = screen.getByTestId('leaver-section')
     expect(section.dataset.staffId).toBe('staff-1')
     expect(section.dataset.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(section.dataset.startedOn).toBe('2024-09-01')
     expect(screen.queryByText(/Last working day/)).not.toBeInTheDocument()
   })
 
@@ -145,5 +156,18 @@ describe('EditStaffPage', () => {
       '/hr/staff/staff-1',
     )
     expect(screen.queryByTestId('leaver-section')).not.toBeInTheDocument()
+  })
+
+  it('does not let an admin mark themselves as a leaver', async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-1' },
+    } as any)
+
+    render(await EditStaffPage({ params }))
+
+    expect(screen.queryByTestId('leaver-section')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('To mark yourself as a leaver, ask another admin.'),
+    ).toBeInTheDocument()
   })
 })

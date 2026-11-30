@@ -8,8 +8,9 @@ import {
   getStaffById,
   getStaffPayrollByStaffId,
 } from '@/db'
-import { todayInSchoolTz } from '@/lib/datetime'
+import { formatCalendarDate, todayInSchoolTz } from '@/lib/datetime'
 import { staffComplianceStatus } from '@/lib/hrStatus'
+import { retentionEndsOn } from '@/lib/staffLeavers'
 
 import PageHeader from '../../../_components/PageHeader'
 
@@ -56,7 +57,18 @@ export default async function StaffPayrollPage({
         backLabel="HR"
       />
 
-      {payroll && (
+      {/* A leaver no longer works here, so compliance doesn't apply. */}
+      {staff.left_on !== null && (
+        <p
+          data-testid="hr-leaver-notice"
+          className="mb-6 rounded-xl bg-white p-4 text-sm text-gray-700 shadow-sm ring-1 ring-gray-200"
+        >
+          Left on {formatCalendarDate(staff.left_on)}. This record is kept until{' '}
+          {formatCalendarDate(retentionEndsOn(staff.left_on))}.
+        </p>
+      )}
+
+      {payroll && staff.left_on === null && (
         <HrRecordStatus
           status={staffComplianceStatus(
             payroll,

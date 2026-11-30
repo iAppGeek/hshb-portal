@@ -50,6 +50,7 @@ async function createTeacher(lastName: string, email: string): Promise<string> {
     last_name: lastName,
     email,
     role: 'teacher',
+    started_on: '2020-09-01',
   })
 }
 

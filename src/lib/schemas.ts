@@ -278,6 +278,7 @@ export const staffSchema = z.object({
   display_name: optionalString,
   contact_number: optionalUkPhone,
   personal_email: optionalEmail,
+  started_on: isoDate,
 })
 
 export const staffLeaverSchema = z.object({ left_on: isoDate })

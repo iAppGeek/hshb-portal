@@ -25,6 +25,7 @@ const staff: StaffRow = {
   display_name: 'Ms Smith',
   contact_number: null,
   personal_email: null,
+  started_on: '2025-09-01',
 }
 
 function value(label: RegExp): string {
@@ -33,11 +34,18 @@ function value(label: RegExp): string {
 
 describe('StaffForm', () => {
   it('starts a new staff member blank with the default title', () => {
-    render(<StaffForm action={vi.fn()} submitLabel="Add Staff Member" />)
+    render(
+      <StaffForm
+        today="2026-11-30"
+        action={vi.fn()}
+        submitLabel="Add Staff Member"
+      />,
+    )
 
     expect(value(/Title/)).toBe('Ms')
     expect(value(/First name/)).toBe('')
     expect(value(/Role/)).toBe('')
+    expect(value(/Start date/)).toBe('2026-11-30')
     expect(screen.queryByText(roleDescriptions.teacher)).toBeNull()
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Select a role…',
@@ -49,7 +57,13 @@ describe('StaffForm', () => {
   })
 
   it('describes the role once one is picked', () => {
-    render(<StaffForm action={vi.fn()} submitLabel="Add Staff Member" />)
+    render(
+      <StaffForm
+        today="2026-11-30"
+        action={vi.fn()}
+        submitLabel="Add Staff Member"
+      />,
+    )
 
     fireEvent.change(screen.getByLabelText(/Role/), {
       target: { value: 'teacher' },
@@ -61,13 +75,19 @@ describe('StaffForm', () => {
   it('prefills an existing staff member and submits their details', async () => {
     const action = vi.fn().mockResolvedValue(undefined)
     render(
-      <StaffForm initial={staff} action={action} submitLabel="Save changes" />,
+      <StaffForm
+        initial={staff}
+        today="2026-11-30"
+        action={action}
+        submitLabel="Save changes"
+      />,
     )
 
     expect(value(/Title/)).toBe('Mr')
     expect(value(/Email/)).toBe('alice@school.com')
     expect(value(/Display name/)).toBe('Ms Smith')
     expect(value(/Role/)).toBe('headteacher')
+    expect(value(/Start date/)).toBe('2025-09-01')
     expect(screen.getByText(roleDescriptions.headteacher)).toBeTruthy()
 
     const form = screen
@@ -81,5 +101,6 @@ describe('StaffForm', () => {
     const fd = action.mock.calls[0][0] as FormData
     expect(fd.get('role')).toBe('headteacher')
     expect(fd.get('first_name')).toBe('Alice')
+    expect(fd.get('started_on')).toBe('2025-09-01')
   })
 })

@@ -49,6 +49,7 @@ test.describe('Staff sign-in time', () => {
       last_name: lastName,
       email: staffEmail,
       role: 'teacher',
+      started_on: '2020-09-01',
     })
 
     await page.clock.install()

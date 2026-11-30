@@ -18,11 +18,23 @@ export type Actor = {
  * The actor behind the current request, or null when there is no usable
  * session. Server actions use this because they return an error to the form
  * rather than navigating away.
+ *
+ * With `verifyStaff`, also null when the staff record is gone or they have
+ * left. The session itself only rechecks every few minutes, so writes ask for
+ * this: nothing new is recorded by a leaver whose session is still open.
  */
-export async function getActor(): Promise<Actor | null> {
+export async function getActor(
+  opts: { verifyStaff?: boolean } = {},
+): Promise<Actor | null> {
   const session = await auth()
   const user = session?.user
   if (!user?.staffId) return null
+  if (opts.verifyStaff) {
+    // Loaded here so pages, which never verify, don't pull in the database.
+    const { getStaffById } = await import('@/db')
+    const staff = await getStaffById(user.staffId)
+    if (!staff || staff.left_on !== null) return null
+  }
   return {
     staffId: user.staffId,
     role: user.role,

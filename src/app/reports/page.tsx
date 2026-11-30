@@ -16,7 +16,7 @@ import type { StaffRole } from '@/types/next-auth'
 import {
   type AcademicYearRow,
   getAcademicYears,
-  getAllStaff,
+  getStaffWorkingBetween,
   getStaffAttendedCount,
   getStaffAttendanceByDateRange,
   getAttendanceByDateRange,
@@ -186,7 +186,7 @@ export default async function ReportsPage({
   if (mode === 'day') {
     const [staff, staffAttendedCount, attendanceRows, registers, enrolments] =
       await Promise.all([
-        getAllStaff({ notLeftBefore: selectedDate }),
+        getStaffWorkingBetween(selectedDate, selectedDate),
         getStaffAttendedCount(selectedDate),
         getAttendanceByDateRange(selectedDate, selectedDate),
         getRegistersByDateRange(selectedDate, selectedDate),
@@ -357,7 +357,7 @@ export async function PeriodReportSection({
       getAttendanceByDateRange(startDate, endDate),
       getRegistersByDateRange(startDate, endDate),
       getEnrolmentsInRange(startDate, endDate),
-      getAllStaff({ notLeftBefore: startDate }),
+      getStaffWorkingBetween(startDate, endDate),
       getIncidentCountsByDateRange(startDate, endDate),
       getWorstAttenders(startDate, endDate),
     ])

@@ -27,6 +27,7 @@ import { toCamel, toSnake, type Snake } from './casing'
 import { db } from './client'
 import { closeEnrolments, setEnrolments } from './enrolments'
 import { enrolledOn, isCurrentStay, staysOverlapping } from './membership'
+import { assertCanBeGivenClass } from './staff'
 import { markLeaver } from './students'
 import {
   academicYears,
@@ -389,9 +390,13 @@ type ClassInsert = {
   active?: boolean
 }
 
+/** Throws if the teacher has left. */
 export async function createClass(data: ClassInsert): Promise<Snake<Class>> {
-  const [row] = await db.insert(classes).values(toCamel(data)).returning()
-  return toSnake(row)
+  return db.transaction(async (tx) => {
+    await assertCanBeGivenClass(tx, data.teacher_id)
+    const [row] = await tx.insert(classes).values(toCamel(data)).returning()
+    return toSnake(row)
+  })
 }
 
 /** A class's academic year is fixed once created; deactivation only happens
@@ -403,7 +408,11 @@ export async function updateClass(
   // The type already leaves the year out; this stops a cast getting past it.
   if ('academic_year_id' in data)
     throw new DbError("A class's academic year cannot be changed")
-  await db.update(classes).set(toCamel(data)).where(eq(classes.id, id))
+  await db.transaction(async (tx) => {
+    if (data.teacher_id !== undefined)
+      await assertCanBeGivenClass(tx, data.teacher_id)
+    await tx.update(classes).set(toCamel(data)).where(eq(classes.id, id))
+  })
 }
 
 export type MigrationAction =
@@ -537,6 +546,7 @@ export async function migrateClass({
         if (targetStart !== null && current && targetStart < current.startDate)
           throw new DbError("Students can't be moved into a past academic year")
 
+        await assertCanBeGivenClass(tx, newClass.teacher_id)
         const [created] = await tx
           .insert(classes)
           .values({

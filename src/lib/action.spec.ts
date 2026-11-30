@@ -72,6 +72,17 @@ describe('runAction — authentication', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
+  it('checks the staff record is still current, so a leaver with an open session is refused', async () => {
+    await runAction({
+      name: 'test.action',
+      formData: formData(),
+      run: vi.fn(),
+      fallbackError: 'Failed.',
+    })
+
+    expect(mockGetActor).toHaveBeenCalledWith({ verifyStaff: true })
+  })
+
   it('runs for any signed-in staff member when no permission is given', async () => {
     mockGetActor.mockResolvedValue({ ...ADMIN, role: 'teacher' })
     const run = vi.fn().mockResolvedValue(undefined)

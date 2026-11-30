@@ -64,13 +64,24 @@ export default async function EditStaffPage({
 
       <StaffForm
         initial={staff}
+        today={todayInSchoolTz()}
         action={saveStaffAction.bind(null, staff.id)}
         submitLabel="Save changes"
       />
 
-      {staff.left_on === null && (
+      {staff.left_on === null && staff.id === actor.staffId && (
+        <p className="mt-6 text-sm text-gray-500">
+          To mark yourself as a leaver, ask another admin.
+        </p>
+      )}
+
+      {staff.left_on === null && staff.id !== actor.staffId && (
         <div className="mt-6">
-          <StaffLeaverSection staffId={staff.id} today={todayInSchoolTz()} />
+          <StaffLeaverSection
+            staffId={staff.id}
+            startedOn={staff.started_on}
+            today={todayInSchoolTz()}
+          />
         </div>
       )}
     </div>

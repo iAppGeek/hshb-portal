@@ -15,19 +15,32 @@ beforeEach(() => {
 })
 
 describe('StaffLeaverSection', () => {
-  it('shows a last working day, defaulting to and capped at today', () => {
-    render(<StaffLeaverSection staffId="staff-1" today="2026-11-30" />)
+  it('shows a last working day, defaulting to today, between their start date and today', () => {
+    render(
+      <StaffLeaverSection
+        staffId="staff-1"
+        startedOn="2024-09-01"
+        today="2026-11-30"
+      />,
+    )
 
     const input = screen.getByLabelText('Last working day')
     expect(input).toHaveAttribute('type', 'date')
     expect(input).toHaveValue('2026-11-30')
     expect(input).toHaveAttribute('max', '2026-11-30')
+    expect(input).toHaveAttribute('min', '2024-09-01')
     expect(screen.getByRole('button', { name: 'Mark as leaver' })).toBeTruthy()
   })
 
   it('does nothing when the confirmation is declined', () => {
     vi.mocked(window.confirm).mockReturnValue(false)
-    render(<StaffLeaverSection staffId="staff-1" today="2026-11-30" />)
+    render(
+      <StaffLeaverSection
+        staffId="staff-1"
+        startedOn="2024-09-01"
+        today="2026-11-30"
+      />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Mark as leaver' }))
 
@@ -38,7 +51,13 @@ describe('StaffLeaverSection', () => {
   it('calls the action with the staff id and chosen date when confirmed', async () => {
     vi.mocked(window.confirm).mockReturnValue(true)
     vi.mocked(markStaffLeaverAction).mockResolvedValue(undefined)
-    render(<StaffLeaverSection staffId="staff-1" today="2026-11-30" />)
+    render(
+      <StaffLeaverSection
+        staffId="staff-1"
+        startedOn="2024-09-01"
+        today="2026-11-30"
+      />,
+    )
 
     fireEvent.change(screen.getByLabelText('Last working day'), {
       target: { value: '2026-11-20' },
@@ -60,7 +79,13 @@ describe('StaffLeaverSection', () => {
     vi.mocked(markStaffLeaverAction).mockResolvedValue({
       error: 'This staff member has already left.',
     })
-    render(<StaffLeaverSection staffId="staff-1" today="2026-11-30" />)
+    render(
+      <StaffLeaverSection
+        staffId="staff-1"
+        startedOn="2024-09-01"
+        today="2026-11-30"
+      />,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Mark as leaver' }))
 

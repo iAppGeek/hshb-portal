@@ -5,6 +5,7 @@ import MicrosoftEntraID from 'next-auth/providers/microsoft-entra-id'
 
 import { getStaffByEmail, getStaffById } from '@/db'
 import { env } from '@/env.server'
+import { logError } from '@/lib/log'
 import { StaffRole } from '@/types/next-auth'
 
 /**
@@ -65,7 +66,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const checkedAt = typeof staffCheckedAt === 'number' ? staffCheckedAt : 0
       if (Date.now() - checkedAt < STAFF_RECHECK_MS) return token
 
-      const staff = await getStaffById(staffId)
+      let staff: Awaited<ReturnType<typeof getStaffById>>
+      try {
+        staff = await getStaffById(staffId)
+      } catch (err) {
+        // A failed lookup (the database briefly unreachable) must not sign
+        // anyone out: Auth.js clears the cookie when this callback throws.
+        // Keep the token as it is and check again on the next request.
+        logError('auth.staff-recheck', err)
+        return token
+      }
       // Returning null ends the session.
       if (!staff || staff.left_on !== null) return null
       token.role = staff.role as StaffRole

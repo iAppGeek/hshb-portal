@@ -107,9 +107,16 @@ export const staff = pgTable(
     // leaver can't sign in and drops off current lists, but their history and
     // HR record are kept until the retention period has passed.
     leftOn: date(),
+    // The first working day. Lists for an earlier date leave them out, and
+    // nothing can be recorded against them before it.
+    startedOn: date().notNull(),
   },
   (t) => [
     unique('staff_email_key').on(t.email),
+    check(
+      'staff_left_on_check',
+      sql`${t.leftOn} IS NULL OR ${t.leftOn} >= ${t.startedOn}`,
+    ),
     check(
       'staff_role_check',
       sql`${t.role} = ANY (ARRAY['teacher'::text, 'admin'::text, 'headteacher'::text, 'secretary'::text])`,
