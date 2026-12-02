@@ -160,7 +160,7 @@ function schoolPage() {
         <td class="num">${registerCount(r.wed_taken, r.wed_expected)}</td>
         <td class="num">${registerCount(r.sat_taken, r.sat_expected)}</td>
         ${pctCell(t.attended, t.possible, { counts: false })}
-        ${pctCell(t.wed_attended, t.wed_possible, { counts: false, na: '<span class="muted">No Wed</span>' })}
+        ${pctCell(t.wed_attended, t.wed_possible, { counts: false, na: c.has_wednesday ? '—' : '<span class="muted">No Wed</span>' })}
         ${pctCell(t.sat_attended, t.sat_possible, { counts: false })}
       </tr>`
     })
@@ -190,6 +190,33 @@ function schoolPage() {
         .join(
           ', ',
         )}. Check whether the school was open that day; if not, those registers were entered on the wrong date.`,
+    )
+  }
+  // Students who have missed every Wednesday may be Saturday-only by agreement.
+  const noWednesday = classes.flatMap((c) =>
+    c.students
+      .filter((s) => s.current && s.wed_possible >= 4 && s.wed_attended === 0)
+      .map((s) => ({ ...s, className: c.name })),
+  )
+  if (noWednesday.length) {
+    const bottomIds = new Set(school.bottom.map((s) => s.student_id))
+    const inBottom = noWednesday.filter((s) => bottomIds.has(s.student_id))
+    notes.push(
+      `<strong>${noWednesday.length} student${noWednesday.length === 1 ? ' has' : 's have'} not attended any Wednesday lesson this year</strong>${inBottom.length ? ` (${inBottom.length} of the bottom 10)` : ''}: ${noWednesday
+        .map(
+          (s) =>
+            `${esc(s.first_name)} ${esc(s.last_name)} (${esc(s.className)})`,
+        )
+        .join(
+          ', ',
+        )}. If any are enrolled for Saturdays only, their overall and Wednesday figures understate their attendance.`,
+    )
+  }
+  if (school.excluded_classes?.length) {
+    notes.push(
+      `Not included: ${school.excluded_classes
+        .map((c) => `${esc(c.class)} (${esc(c.reason)})`)
+        .join(', ')}.`,
     )
   }
   if (school.anomalies.length) {

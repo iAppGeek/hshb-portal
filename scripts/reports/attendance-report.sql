@@ -24,6 +24,8 @@
 --   late count as attended; absent and unmarked do not.
 -- * Students who have left the school (students.active = false) are excluded
 --   from every figure, including the attendance they had before leaving.
+-- * Test classes (year group or name starting "Test"), and classes with no
+--   students and no registers this year, are left out and listed by name.
 with
 params as (
   select (now() at time zone 'Europe/London')::date as as_of
@@ -35,7 +37,7 @@ yr as (
   cross join params p
   where ay.is_current
 ),
-cls as (
+cls_all as (
   select c.id, c.name, c.year_group, c.room_number, c.active, c.created_at,
     nullif(trim(coalesce(nullif(st.display_name, ''),
       concat_ws(' ', st.title, st.first_name, st.last_name))), '') as teacher,
@@ -75,6 +77,9 @@ cls as (
     from (select lower(trim(c.name))) x(t)
   ) nm(stage)
 ),
+cls as (
+  select * from cls_all where stage_rank <> 1000
+),
 -- Every register taken this year to date, and whether it counts.
 regs as (
   select r.class_id, r.date,
@@ -107,7 +112,12 @@ class_window as (
     select class_id, min(date) as first_reg, max(date) as last_reg
     from regs where counted group by class_id
   ) fr on fr.class_id = c.id
-  where c.active or fr.class_id is not null
+  where fr.class_id is not null
+     or (c.active and exists (
+       select 1 from student_classes sc
+       where sc.class_id = c.id
+         and sc.start_date <= yr.end_date
+         and (sc.end_date is null or sc.end_date > yr.start_date)))
 ),
 class_days as (
   select w.class_id, d.date, d.day_type, r.class_id is not null as taken
@@ -350,6 +360,16 @@ select json_build_object(
         order by pct, possible - attended desc, last_name, first_name
         limit 10
       ) t
+    ),
+    'excluded_classes', (
+      select coalesce(json_agg(json_build_object(
+        'class', c.name,
+        'reason', case when c.stage_rank = 1000 then 'test class'
+          else 'no students or registers' end
+      ) order by c.name), '[]')
+      from cls_all c
+      where c.id not in (select class_id from class_window)
+        and (c.active or c.stage_rank = 1000)
     ),
     'anomalies', (
       select coalesce(json_agg(json_build_object(
