@@ -3,7 +3,9 @@ import { describe, it, expect } from 'vitest'
 import {
   compareClasses,
   compareYearGroups,
+  hasWednesdayLessons,
   isClassOpen,
+  isTestClass,
   sortClasses,
 } from './classes'
 
@@ -159,5 +161,40 @@ describe('compareYearGroups', () => {
       'All',
       'Test',
     ])
+  })
+})
+
+describe('hasWednesdayLessons', () => {
+  it.each(['Nursery', 'Pre-school', 'Reception', 'Year 1', 'Year 2'])(
+    'is false for %s, which comes on Saturdays only',
+    (name) => {
+      expect(hasWednesdayLessons({ name })).toBe(false)
+    },
+  )
+
+  it.each(['Year 3', 'Year 5/6', 'GCSE I', 'GCSE III', 'A Level', 'Dance'])(
+    'is true for %s',
+    (name) => {
+      expect(hasWednesdayLessons({ name })).toBe(true)
+    },
+  )
+
+  it('falls back to the year group when the name is not a stage', () => {
+    expect(hasWednesdayLessons({ name: 'Bees', year_group: '2' })).toBe(false)
+    expect(hasWednesdayLessons({ name: 'Owls', year_group: '3' })).toBe(true)
+  })
+})
+
+describe('isTestClass', () => {
+  it('is true for a class named or year-grouped Test', () => {
+    expect(isTestClass({ name: 'Test class' })).toBe(true)
+    expect(isTestClass({ name: 'Example Class', year_group: 'Test' })).toBe(
+      true,
+    )
+  })
+
+  it('is false for a real class', () => {
+    expect(isTestClass({ name: 'Year 3' })).toBe(false)
+    expect(isTestClass({ name: 'Dance', year_group: null })).toBe(false)
   })
 })

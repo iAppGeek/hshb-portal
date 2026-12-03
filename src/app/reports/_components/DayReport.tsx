@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 import SimpleGrid from '@/components/grid/SimpleGrid'
 import type { GridColumn } from '@/lib/grid/columns'
@@ -9,6 +9,8 @@ type Stat = {
   label: string
   value: string | number
   sub: string | null
+  /** Explains how the percentage is worked out. */
+  help?: ReactNode
 }
 
 type ClassRow = {
@@ -57,12 +59,15 @@ export default function DayReport({
     <>
       {/* Summary cards */}
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {stats.map(({ label, value, sub }) => (
+        {stats.map(({ label, value, sub, help }) => (
           <div
             key={label}
             className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-200 sm:p-6"
           >
-            <p className="text-sm text-gray-500">{label}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm text-gray-500">{label}</p>
+              {help}
+            </div>
             <p className="mt-1 flex items-center gap-2">
               <span className="text-3xl font-bold text-gray-900">{value}</span>
               {sub && (

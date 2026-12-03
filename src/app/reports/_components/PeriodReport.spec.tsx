@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { IncidentCounts } from '@/db'
 
@@ -84,6 +84,13 @@ const defaultProps = {
   classSummary,
   incidentCounts,
   worstAttenders: [],
+}
+
+/** Taps a help button and returns the explanation it opens. */
+function openHelp(name: string): HTMLElement {
+  const button = screen.getByRole('button', { name })
+  fireEvent.click(button)
+  return document.getElementById(button.getAttribute('aria-describedby')!)!
 }
 
 describe('PeriodReport', () => {
@@ -172,5 +179,23 @@ describe('PeriodReport', () => {
       screen.getByText('No staff attendance data for this period'),
     ).toBeTruthy()
     expect(screen.getByText('No attendance data for this period')).toBeTruthy()
+  })
+
+  it('explains how the days worked % is worked out', () => {
+    render(<PeriodReport {...defaultProps} />)
+    expect(openHelp('How days worked % is worked out').textContent).toBe(
+      'Days worked % = days signed in ÷ school days in the period.School days are the dates on which any class took a register or any member of staff signed in.',
+    )
+  })
+
+  it('explains how the class attendance % is worked out, and how it differs from the full report', () => {
+    render(<PeriodReport {...defaultProps} />)
+    const tooltip = openHelp('How attendance % is worked out')
+    expect(tooltip.textContent).toContain(
+      'Attendance % = present and late marks ÷ students on the register, added up over the days the class took a register.',
+    )
+    expect(tooltip.textContent).toContain(
+      'The full attendance report leaves these out, so its figures can differ.',
+    )
   })
 })

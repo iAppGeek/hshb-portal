@@ -1,0 +1,410 @@
+/* The full attendance report: A4 sheets, one per printed page. Sizes are in
+   em so FitSheets can shrink a crowded sheet by lowering its font size. */
+
+.sheets {
+  --ink: #1a1a1a;
+  --ink-2: #555;
+  --ink-3: #8a8a8a;
+  --rule: #e3e3e3;
+  --rule-2: #c2c2c2;
+  --wash: #f6f6f4;
+  --accent: #1f4e79;
+  --good: #0aac23;
+  --ok: #9a9a9a;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --good-text: #006c10;
+  --bad-text: #b3261e;
+
+  overflow-x: auto;
+  padding-bottom: 1rem;
+  color: var(--ink);
+  font-family: var(--font-inter), 'Helvetica Neue', Arial, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.sheet {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  margin: 0 auto 1.5rem;
+  padding: 13mm 13mm 16mm;
+  overflow: hidden;
+  background: #fff;
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.12),
+    0 0 0 1px rgb(0 0 0 / 0.04);
+  font-size: 9pt;
+  line-height: 1.35;
+}
+
+/* Too full even at the smallest size (FitSheets): grow rather than cut it
+   off, so it prints over more than one page. */
+.sheet[data-overflow] {
+  height: auto;
+  min-height: 297mm;
+}
+
+@media screen {
+  .sheet[data-overflow] {
+    outline: 2px solid var(--critical);
+  }
+}
+
+@media print {
+  .sheets {
+    overflow: visible;
+    padding: 0;
+  }
+  .sheet {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+}
+
+.foot {
+  position: absolute;
+  right: 13mm;
+  bottom: 8mm;
+  left: 13mm;
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  border-top: 0.5pt solid var(--rule);
+  padding-top: 2mm;
+  color: var(--ink-3);
+  font-size: 7pt;
+}
+
+.header {
+  margin-bottom: 1em;
+  border-bottom: 1.5pt solid var(--accent);
+  padding-bottom: 0.7em;
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sheet h1 {
+  margin: 0.15em 0 0.1em;
+  font-size: 1.9em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.sheet h2 {
+  margin: 1.1em 0 0.45em;
+  font-size: 1.15em;
+  font-weight: 650;
+}
+
+.sheet h3 {
+  margin: 0 0 0.4em;
+  font-size: 1em;
+  font-weight: 650;
+}
+
+.sub {
+  color: var(--ink-2);
+}
+
+.muted {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.7em;
+}
+
+.tile {
+  border-radius: 4px;
+  background: var(--wash);
+  padding: 0.6em 0.75em;
+}
+
+.tileLabel {
+  color: var(--ink-2);
+  font-size: 0.82em;
+}
+
+.tileValue {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  margin: 0.1em 0;
+  font-size: 1.85em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.tileValue .dot {
+  width: 0.32em;
+  height: 0.32em;
+}
+
+.of {
+  color: var(--ink-3);
+  font-size: 0.55em;
+  font-weight: 500;
+}
+
+.tileSub {
+  color: var(--ink-2);
+  font-size: 0.8em;
+  text-wrap: balance;
+}
+
+.okText {
+  color: var(--good-text);
+  font-weight: 600;
+}
+
+.badText {
+  color: var(--bad-text);
+  font-weight: 600;
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  vertical-align: 0.05em;
+}
+
+.good {
+  background: var(--good);
+}
+.ok {
+  background: var(--ok);
+}
+.serious {
+  background: var(--serious);
+}
+.critical {
+  background: var(--critical);
+}
+
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid th {
+  border-bottom: 0.75pt solid var(--rule-2);
+  padding: 0.3em 0.45em;
+  color: var(--ink-2);
+  font-size: 0.85em;
+  font-weight: 600;
+  text-align: left;
+}
+
+.grid td {
+  border-bottom: 0.5pt solid var(--rule);
+  padding: 0.26em 0.45em;
+  vertical-align: baseline;
+}
+
+.grid tfoot td {
+  border-top: 0.75pt solid var(--rule-2);
+  border-bottom: none;
+  font-weight: 650;
+}
+
+.grid .num,
+.grid .pct {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.grid td.na {
+  color: var(--ink-3);
+}
+
+.frac {
+  display: inline-block;
+  min-width: 3.2em;
+  margin-left: 0.4em;
+  color: var(--ink-3);
+  font-size: 0.85em;
+  text-align: left;
+}
+
+.grid .name {
+  font-weight: 500;
+}
+
+.grid .nowrap {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid .cls {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid .note {
+  display: inline-block;
+  margin-left: 0.6em;
+  color: var(--ink-3);
+  font-size: 0.85em;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.fixed {
+  table-layout: fixed;
+}
+
+.fixed .pct .dot {
+  margin-right: 0.2em;
+}
+
+.fixed .frac {
+  min-width: 0;
+  margin-left: 0.25em;
+}
+
+.compact td,
+.compact th {
+  padding: 0.22em 0.35em;
+}
+
+.movedHead td {
+  border-bottom: 0.75pt solid var(--rule-2);
+  padding-top: 0.8em;
+  color: var(--ink-2);
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.days {
+  display: grid;
+  /* 8 across at full size; more as FitSheets shrinks the text. */
+  grid-template-columns: repeat(auto-fill, minmax(6.6em, 1fr));
+  gap: 0.3em;
+}
+
+.day {
+  border: 0.5pt solid var(--rule);
+  border-radius: 3px;
+  padding: 0.25em 0.4em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dayDate {
+  color: var(--ink-2);
+  font-size: 0.78em;
+  white-space: nowrap;
+}
+
+.dayValue {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dayValue .dot {
+  width: 0.5em;
+  height: 0.5em;
+}
+
+.missed {
+  border-color: var(--critical);
+  background: #fdf0ee;
+}
+
+.missed .dayValue {
+  color: var(--bad-text);
+  font-size: 0.85em;
+}
+
+.ranks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.1em;
+  margin-top: 1.2em;
+}
+
+.tag {
+  border: 0.75pt solid var(--rule-2);
+  border-radius: 3px;
+  padding: 0.1em 0.4em;
+  color: var(--ink-2);
+  font-size: 0.45em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.grid .tag {
+  font-size: 0.75em;
+}
+
+.callout {
+  margin-top: 0.8em;
+  border-left: 3pt solid;
+  border-radius: 4px;
+  padding: 0.55em 0.8em;
+}
+
+.calloutBad {
+  border-color: var(--critical);
+  background: #fdf0ee;
+}
+
+.calloutGood {
+  border-color: var(--good);
+  background: #eef7ef;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.2em;
+  margin-top: 0.9em;
+  color: var(--ink-2);
+  font-size: 0.8em;
+}
+
+.notes {
+  margin-top: 0.8em;
+  color: var(--ink-2);
+  font-size: 0.8em;
+}
+
+.notes ul {
+  margin: 0;
+  padding-left: 1.1em;
+  list-style: disc;
+}
+
+.notes li {
+  margin-bottom: 0.2em;
+}
+
+.notes strong {
+  color: var(--ink);
+  font-weight: 600;
+}

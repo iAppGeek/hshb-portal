@@ -53,4 +53,26 @@ describe('DayReport', () => {
     expect(screen.getByText('Created: 09:00')).toBeTruthy()
     expect(screen.getByText('Updated: 09:30')).toBeTruthy()
   })
+
+  it('shows a stat card’s help beside its label', () => {
+    render(
+      <DayReport
+        stats={[
+          {
+            label: 'Student Attendance',
+            value: '8/10',
+            sub: '80%',
+            help: <button>How it is worked out</button>,
+          },
+        ]}
+        enrolmentByClass={defaultClasses}
+      />,
+    )
+    const label = screen.getByText('Student Attendance')
+    expect(
+      label.parentElement!.contains(
+        screen.getByRole('button', { name: 'How it is worked out' }),
+      ),
+    ).toBe(true)
+  })
 })
