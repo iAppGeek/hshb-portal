@@ -81,6 +81,23 @@ export function compareClasses(
   )
 }
 
+/** Year 2's stage: Nursery (0) to Year 2 (3) have no Wednesday lessons. */
+const LAST_SATURDAY_ONLY_RANK = 3
+
+/**
+ * Whether a class has Wednesday lessons as well as Saturday ones. Nursery,
+ * Reception, Year 1 and Year 2 come on Saturdays only; every other class,
+ * including one whose stage isn't recognised, comes on both days.
+ */
+export function hasWednesdayLessons(cls: SortableClass): boolean {
+  return classRank(cls) > LAST_SATURDAY_ONLY_RANK
+}
+
+/** A class named or year-grouped 'Test…', kept out of reports. */
+export function isTestClass(cls: SortableClass): boolean {
+  return classRank(cls) === TEST_RANK
+}
+
 /** {@link compareClasses} for year group labels ('pre-school', '3', 'GCSE'…). */
 export function compareYearGroups(a: string, b: string): number {
   return compareClasses({ name: a }, { name: b })

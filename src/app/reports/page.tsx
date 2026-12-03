@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { type Metadata } from 'next'
+import Link from 'next/link'
 
 import { requireRouteAccess } from '@/auth/require'
 import {
@@ -13,6 +14,7 @@ import { isTeachingStaff } from '@/lib/permissions'
 import type { StaffRole } from '@/types/next-auth'
 import {
   getAllStaff,
+  getCurrentAcademicYear,
   getStaffAttendedCount,
   getStaffAttendanceByDateRange,
   getAttendanceByDateRange,
@@ -50,7 +52,9 @@ export default async function ReportsPage({
   const params = await searchParams
 
   const mode: ReportMode =
-    params.mode === 'month' || params.mode === 'range' ? params.mode : 'day'
+    params.mode === 'month' || params.mode === 'range' || params.mode === 'year'
+      ? params.mode
+      : 'day'
 
   // Derive date params for each mode
   const selectedDate = params.date ?? today
@@ -67,6 +71,11 @@ export default async function ReportsPage({
   const rangeFrom = params.from ?? sevenDaysAgo
   const rangeTo = params.to ?? today
 
+  // This academic year: from its first day to today (or its last day, if
+  // that has passed).
+  const year = mode === 'year' ? await getCurrentAcademicYear() : null
+  const yearEnd = year && year.end_date < today ? year.end_date : today
+
   // Selector props
   const selectorProps = {
     mode,
@@ -75,6 +84,13 @@ export default async function ReportsPage({
     from: rangeFrom,
     to: rangeTo,
   }
+
+  const fmtShort = (d: string) =>
+    formatCalendarDate(d, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
 
   // Build heading subtitle
   let subtitle: string
@@ -101,13 +117,9 @@ export default async function ReportsPage({
       month: 'long',
       year: 'numeric',
     })
+  } else if (year) {
+    subtitle = `Academic year ${year.code} · ${fmtShort(year.start_date)} – ${fmtShort(yearEnd)}`
   } else {
-    const fmtShort = (d: string) =>
-      formatCalendarDate(d, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
     subtitle = `${fmtShort(rangeFrom)} – ${fmtShort(rangeTo)}`
   }
 
@@ -193,9 +205,14 @@ export default async function ReportsPage({
     )
   }
 
-  // ── Month / Range mode ─────────────────────────────────────────────────────
-  const startDate = mode === 'month' ? monthStart : rangeFrom
-  const endDate = mode === 'month' ? monthEnd : rangeTo
+  // ── Month / Range / Academic year mode ─────────────────────────────────────
+  const startDate = year
+    ? year.start_date
+    : mode === 'month'
+      ? monthStart
+      : rangeFrom
+  const endDate = year ? yearEnd : mode === 'month' ? monthEnd : rangeTo
+  const fullReportHref = `/reports/full-attendance?${new URLSearchParams({ from: startDate, to: endDate })}`
 
   return (
     <>
@@ -204,6 +221,25 @@ export default async function ReportsPage({
         subtitle={subtitle}
         action={headerAction}
       />
+      <div className="mb-6 flex flex-col gap-3 rounded-xl bg-white px-6 py-4 shadow-sm ring-1 ring-gray-200 sm:flex-row sm:items-center sm:justify-between print:hidden">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-900">
+            Full attendance report
+          </h2>
+          <p className="mt-0.5 text-sm text-gray-500">
+            A page for the whole school and a page for each class, for{' '}
+            {fmtShort(startDate)} –{' '}
+            {fmtShort(endDate < today ? endDate : today)}. Print it or save it
+            as a PDF.
+          </p>
+        </div>
+        <Link
+          href={fullReportHref}
+          className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-center text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
+        >
+          Open full report
+        </Link>
+      </div>
       <Suspense fallback={<PeriodReportSkeleton />}>
         <PeriodReportSection startDate={startDate} endDate={endDate} />
       </Suspense>

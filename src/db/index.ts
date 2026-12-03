@@ -8,6 +8,7 @@ export {
   setCurrentAcademicYear,
 } from './academic-years'
 export type { AcademicYearRow, AcademicYearInput } from './academic-years'
+export { getReportClasses, getFullAttendanceReport } from './attendance-report'
 export {
   getStaffByEmail,
   getStaffById,

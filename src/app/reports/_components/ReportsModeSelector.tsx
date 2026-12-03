@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 
-export type ReportMode = 'day' | 'month' | 'range'
+export type ReportMode = 'day' | 'month' | 'range' | 'year'
 
 type Props = {
   mode: ReportMode
@@ -17,6 +17,7 @@ const modes: { value: ReportMode; label: string }[] = [
   { value: 'day', label: 'Day' },
   { value: 'month', label: 'Month' },
   { value: 'range', label: 'Range' },
+  { value: 'year', label: 'This academic year' },
 ]
 
 export default function ReportsModeSelector({
@@ -42,6 +43,8 @@ export default function ReportsModeSelector({
       navigate({ mode: 'day', date })
     } else if (newMode === 'month') {
       navigate({ mode: 'month', month })
+    } else if (newMode === 'year') {
+      navigate({ mode: 'year' })
     } else {
       navigate({ mode: 'range', from, to })
     }
@@ -76,7 +79,7 @@ export default function ReportsModeSelector({
       {/* Mode buttons */}
       <div>
         <span className={labelClass}>View</span>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {modes.map((m) => (
             <button
               key={m.value}
@@ -94,77 +97,79 @@ export default function ReportsModeSelector({
         </div>
       </div>
 
-      {/* Date inputs */}
-      <form onSubmit={handleSubmit}>
-        <div className="flex items-end gap-2">
-          {mode === 'day' && (
-            <div>
-              <label htmlFor="report-date" className={labelClass}>
-                Date
-              </label>
-              <input
-                id="report-date"
-                type="date"
-                name="date"
-                defaultValue={date}
-                className={inputClass}
-              />
-            </div>
-          )}
-
-          {mode === 'month' && (
-            <div>
-              <label htmlFor="report-month" className={labelClass}>
-                Month
-              </label>
-              <input
-                id="report-month"
-                type="month"
-                name="month"
-                defaultValue={month}
-                className={inputClass}
-              />
-            </div>
-          )}
-
-          {mode === 'range' && (
-            <>
+      {/* Date inputs. The academic year runs from its start to today. */}
+      {mode !== 'year' && (
+        <form onSubmit={handleSubmit}>
+          <div className="flex items-end gap-2">
+            {mode === 'day' && (
               <div>
-                <label htmlFor="report-from" className={labelClass}>
-                  From
+                <label htmlFor="report-date" className={labelClass}>
+                  Date
                 </label>
                 <input
-                  id="report-from"
+                  id="report-date"
                   type="date"
-                  name="from"
-                  defaultValue={from}
+                  name="date"
+                  defaultValue={date}
                   className={inputClass}
                 />
               </div>
+            )}
+
+            {mode === 'month' && (
               <div>
-                <label htmlFor="report-to" className={labelClass}>
-                  To
+                <label htmlFor="report-month" className={labelClass}>
+                  Month
                 </label>
                 <input
-                  id="report-to"
-                  type="date"
-                  name="to"
-                  defaultValue={to}
+                  id="report-month"
+                  type="month"
+                  name="month"
+                  defaultValue={month}
                   className={inputClass}
                 />
               </div>
-            </>
-          )}
+            )}
 
-          <button
-            type="submit"
-            disabled={isPending}
-            className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-200 transition hover:bg-gray-50 disabled:opacity-60"
-          >
-            {isPending ? 'Loading…' : 'Load'}
-          </button>
-        </div>
-      </form>
+            {mode === 'range' && (
+              <>
+                <div>
+                  <label htmlFor="report-from" className={labelClass}>
+                    From
+                  </label>
+                  <input
+                    id="report-from"
+                    type="date"
+                    name="from"
+                    defaultValue={from}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="report-to" className={labelClass}>
+                    To
+                  </label>
+                  <input
+                    id="report-to"
+                    type="date"
+                    name="to"
+                    defaultValue={to}
+                    className={inputClass}
+                  />
+                </div>
+              </>
+            )}
+
+            <button
+              type="submit"
+              disabled={isPending}
+              className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-200 transition hover:bg-gray-50 disabled:opacity-60"
+            >
+              {isPending ? 'Loading…' : 'Load'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }
