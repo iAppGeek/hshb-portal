@@ -82,11 +82,11 @@ export default async function ClassRegisterPage({
               >
                 Attendance report
               </Link>
+              <PrintButton />
               <EmailClassDropdown
                 students={students}
                 subject={`${cls.name} — Class register`}
               />
-              <PrintButton />
             </div>
           }
         />
