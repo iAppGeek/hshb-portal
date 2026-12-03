@@ -97,4 +97,20 @@ describe('WorstAttendersCard', () => {
     expect(screen.getByText('2/5')).toBeTruthy()
     expect(screen.getByText('40%')).toBeTruthy()
   })
+
+  it('explains how the % is worked out', () => {
+    render(<WorstAttendersCard rows={rows} />)
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'How the worst attenders % is worked out',
+      }),
+    )
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip.textContent).toContain(
+      '% = days attended ÷ days on a register.',
+    )
+    expect(tooltip.textContent).toContain(
+      'Lists students below 100%, including those who have since left.',
+    )
+  })
 })

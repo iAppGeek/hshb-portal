@@ -8,6 +8,7 @@ import type { WorstAttenderRow } from '@/lib/studentAttendance'
 
 import SectionCard from '../../_components/SectionCard'
 
+import CalculationHelp from './CalculationHelp'
 import SchoolDaysCard from './SchoolDaysCard'
 import type { SchoolDayDate } from './SchoolDaysCard'
 import WorstAttendersCard from './WorstAttendersCard'
@@ -155,7 +156,21 @@ export default function PeriodReport({
 
       {/* Staff Days Worked */}
       <div className="mb-8">
-        <SectionCard title="Staff Days Worked">
+        <SectionCard
+          title="Staff Days Worked"
+          help={
+            <CalculationHelp label="How days worked % is worked out">
+              <p>
+                <strong>Days worked %</strong> = days signed in ÷ school days in
+                the period.
+              </p>
+              <p>
+                School days are the dates on which any class took a register or
+                any member of staff signed in.
+              </p>
+            </CalculationHelp>
+          }
+        >
           <SimpleGrid
             columns={staffColumns}
             rows={staffDaysWorked}
@@ -167,7 +182,27 @@ export default function PeriodReport({
       </div>
 
       {/* Attendance Summary by Class */}
-      <SectionCard title="Attendance Summary by Class">
+      <SectionCard
+        title="Attendance Summary by Class"
+        help={
+          <CalculationHelp label="How attendance % is worked out">
+            <p>
+              <strong>Attendance %</strong> = present and late marks ÷ students
+              on the register, added up over the days the class took a register.
+            </p>
+            <p>
+              Students left unmarked count as not attending. Days with no
+              register are left out.
+            </p>
+            <p>
+              Every class and every register counts, on any day of the week, and
+              students who have since left count for the days they were in the
+              class. The full attendance report leaves these out, so its figures
+              can differ.
+            </p>
+          </CalculationHelp>
+        }
+      >
         <SimpleGrid
           columns={classColumns}
           rows={classSummary}

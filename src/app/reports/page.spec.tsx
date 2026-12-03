@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 vi.mock('@/auth', () => ({
   auth: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock('@/db', () => ({
   getEnrolmentsInRange: vi.fn(),
   getIncidentCountsByDateRange: vi.fn(),
   getWorstAttenders: vi.fn(),
-  getCurrentAcademicYear: vi.fn(),
+  getAcademicYears: vi.fn(),
 }))
 
 vi.mock('./_components/ReportsModeSelector', () => ({
@@ -48,14 +48,51 @@ import {
   getEnrolmentsInRange,
   getIncidentCountsByDateRange,
   getWorstAttenders,
-  getCurrentAcademicYear,
+  getAcademicYears,
 } from '@/db'
 
+import CalculationHelp from './_components/CalculationHelp'
 import DayReport from './_components/DayReport'
 import PeriodReport from './_components/PeriodReport'
 import ReportsPage, { PeriodReportSection } from './page'
 
 const defaultSearchParams = Promise.resolve({})
+
+/** Taps a help button and returns the explanation it opens. */
+function openHelp(name: string): HTMLElement {
+  const button = screen.getByRole('button', { name })
+  fireEvent.click(button)
+  return document.getElementById(button.getAttribute('aria-describedby')!)!
+}
+
+/** The first element of `type` in a server component's element tree. */
+function findElement(node: any, type: unknown): any {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, type)
+      if (found) return found
+    }
+    return null
+  }
+  if (!node || typeof node !== 'object') return null
+  if (node.type === type) return node
+  return findElement(node.props?.children, type)
+}
+
+function academicYear(
+  code: string,
+  start: string,
+  end: string,
+  isCurrent: boolean,
+) {
+  return {
+    id: code,
+    code,
+    start_date: start,
+    end_date: end,
+    is_current: isCurrent,
+  } as any
+}
 
 /** The Suspense wrapping the period report in the page's element tree. */
 function periodSection(page: any) {
@@ -323,13 +360,10 @@ describe('ReportsPage', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-12-02T12:00:00Z'))
-      vi.mocked(getCurrentAcademicYear).mockResolvedValue({
-        id: 'y1',
-        code: '2026-27',
-        start_date: '2026-09-01',
-        end_date: '2027-08-31',
-        is_current: true,
-      } as any)
+      vi.mocked(getAcademicYears).mockResolvedValue([
+        academicYear('2025-26', '2025-09-01', '2026-08-31', false),
+        academicYear('2026-27', '2026-09-01', '2027-08-31', true),
+      ])
     })
     afterEach(() => {
       vi.useRealTimers()
@@ -354,13 +388,9 @@ describe('ReportsPage', () => {
     })
 
     it('stops at the last day of a year that has ended', async () => {
-      vi.mocked(getCurrentAcademicYear).mockResolvedValue({
-        id: 'y0',
-        code: '2025-26',
-        start_date: '2025-09-01',
-        end_date: '2026-08-31',
-        is_current: true,
-      } as any)
+      vi.mocked(getAcademicYears).mockResolvedValue([
+        academicYear('2025-26', '2025-09-01', '2026-08-31', true),
+      ])
       const page = (await ReportsPage({
         searchParams: Promise.resolve({ mode: 'year' }),
       })) as any
@@ -368,6 +398,89 @@ describe('ReportsPage', () => {
         '2026-08-31',
       )
     })
+
+    // A year that can't be shown must not take the whole page down: the
+    // header and period picker stay, with the reason in place of the report.
+    async function renderYearError(): Promise<HTMLElement> {
+      const page = (await ReportsPage({
+        searchParams: Promise.resolve({ mode: 'year' }),
+      })) as any
+      expect(periodSection(page)).toBeUndefined()
+      render(page)
+      expect(screen.getByText('Reports & Analytics')).toBeTruthy()
+      expect(screen.getByText('This academic year')).toBeTruthy()
+      expect(
+        screen.getByTestId('mode-selector').getAttribute('data-mode'),
+      ).toBe('year')
+      expect(
+        screen.queryByRole('link', { name: 'Open full report' }),
+      ).toBeNull()
+      const alert = screen.getByRole('alert')
+      expect(alert.textContent).toContain('This academic year can’t be shown')
+      return alert
+    }
+
+    it('shows an error when no academic year is current', async () => {
+      vi.mocked(getAcademicYears).mockResolvedValue([
+        academicYear('2025-26', '2025-09-01', '2026-08-31', false),
+      ])
+      const alert = await renderYearError()
+      expect(alert.textContent).toContain(
+        'No academic year is marked as current. An admin can mark one under Admin → Academic years.',
+      )
+    })
+
+    it('shows an error when the current academic year has not started', async () => {
+      vi.mocked(getAcademicYears).mockResolvedValue([
+        academicYear('2027-28', '2027-09-01', '2028-08-31', true),
+      ])
+      const alert = await renderYearError()
+      expect(alert.textContent).toContain(
+        'Academic year 2027-28 starts on 1 Sept 2027, so there is nothing to report yet.',
+      )
+    })
+
+    it('shows and logs an error when the academic year cannot be loaded', async () => {
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {})
+      vi.mocked(getAcademicYears).mockRejectedValue(
+        new Error('connection refused'),
+      )
+      const alert = await renderYearError()
+      expect(alert.textContent).toContain(
+        'The academic year could not be loaded. Try again, or choose another period.',
+      )
+      expect(consoleError).toHaveBeenCalledWith('[reports.academicYear]', {
+        message: 'connection refused',
+      })
+      consoleError.mockRestore()
+    })
+  })
+
+  // ── A period whose data fails to load ──────────────────────────────────
+
+  it('shows and logs an error, not a broken page, when a period fails to load', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getAttendanceByDateRange).mockRejectedValue(
+      new Error('statement timeout'),
+    )
+    render(
+      await PeriodReportSection({
+        startDate: '2026-09-01',
+        endDate: '2026-12-02',
+      }),
+    )
+    expect(screen.queryByTestId('period-report')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This report could not be loadedTry again, or choose a shorter period.',
+    )
+    expect(consoleError).toHaveBeenCalledWith('[reports.period]', {
+      message: 'statement timeout',
+      startDate: '2026-09-01',
+      endDate: '2026-12-02',
+    })
+    consoleError.mockRestore()
   })
 
   // ── Full attendance report link ────────────────────────────────────────
@@ -382,6 +495,44 @@ describe('ReportsPage', () => {
     const link = screen.getByRole('link', { name: 'Open full report' })
     expect(link.getAttribute('href')).toBe(
       '/reports/full-attendance?from=2024-03-01&to=2024-03-15',
+    )
+  })
+
+  it('explains how the full report’s attendance % is worked out', async () => {
+    // The page's period section suspends, so render the card's help alone.
+    const page = await ReportsPage({
+      searchParams: Promise.resolve({
+        mode: 'range',
+        from: '2024-03-01',
+        to: '2024-03-15',
+      }),
+    })
+    render(findElement(page, CalculationHelp))
+    const help = openHelp('How the full report’s attendance % is worked out')
+    expect(help.textContent).toContain(
+      'Attendance % = sessions attended ÷ sessions possible.',
+    )
+    expect(help.textContent).toContain(
+      'It leaves out students who have left, test classes, registers not taken on a Wednesday or Saturday, and Wednesday registers for Nursery to Year 2, so its figures can differ from the summary below.',
+    )
+  })
+
+  it('explains how the day’s staff and student percentages are worked out', async () => {
+    render(await ReportsPage({ searchParams: defaultSearchParams }))
+    const { stats } = vi.mocked(DayReport).mock.calls[0][0]
+    render(
+      <>
+        {stats[0].help}
+        {stats[1].help}
+      </>,
+    )
+    expect(openHelp('How staff attendance % is worked out').textContent).toBe(
+      'Staff attendance % = staff who signed in on this day ÷ teaching staff (teachers and the headteacher).',
+    )
+    expect(
+      openHelp('How student attendance % is worked out').textContent,
+    ).toContain(
+      'Student attendance % = students marked present or late ÷ students enrolled in a class on this day.',
     )
   })
 

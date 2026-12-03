@@ -10,11 +10,13 @@ import {
 } from '@/lib/datetime'
 import { summariseAttendance } from '@/lib/attendanceSummary'
 import { personName } from '@/lib/format'
+import { logError } from '@/lib/log'
 import { isTeachingStaff } from '@/lib/permissions'
 import type { StaffRole } from '@/types/next-auth'
 import {
+  type AcademicYearRow,
+  getAcademicYears,
   getAllStaff,
-  getCurrentAcademicYear,
   getStaffAttendedCount,
   getStaffAttendanceByDateRange,
   getAttendanceByDateRange,
@@ -28,12 +30,58 @@ import PageHeader from '../_components/PageHeader'
 
 import ReportsModeSelector from './_components/ReportsModeSelector'
 import type { ReportMode } from './_components/ReportsModeSelector'
+import CalculationHelp from './_components/CalculationHelp'
 import DayReport from './_components/DayReport'
 import PeriodReport from './_components/PeriodReport'
 import type { StaffDaysWorkedRow } from './_components/PeriodReport'
 import PeriodReportSkeleton from './_components/PeriodReportSkeleton'
+import ReportError from './_components/ReportError'
 
 export const metadata: Metadata = { title: 'Reports' }
+
+const fmtShort = (d: string) =>
+  formatCalendarDate(d, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+
+/**
+ * The academic year marked current, or why "This academic year" can't be
+ * shown: none is marked, it hasn't started, or it couldn't be loaded.
+ */
+async function currentAcademicYear(
+  today: string,
+): Promise<
+  { year: AcademicYearRow; error: null } | { year: null; error: string }
+> {
+  let years: AcademicYearRow[]
+  try {
+    years = await getAcademicYears()
+  } catch (err) {
+    logError('reports.academicYear', err)
+    return {
+      year: null,
+      error:
+        'The academic year could not be loaded. Try again, or choose another period.',
+    }
+  }
+  const year = years.find((y) => y.is_current)
+  if (!year) {
+    return {
+      year: null,
+      error:
+        'No academic year is marked as current. An admin can mark one under Admin → Academic years.',
+    }
+  }
+  if (year.start_date > today) {
+    return {
+      year: null,
+      error: `Academic year ${year.code} starts on ${fmtShort(year.start_date)}, so there is nothing to report yet. Choose another period.`,
+    }
+  }
+  return { year, error: null }
+}
 
 export default async function ReportsPage({
   searchParams,
@@ -73,7 +121,10 @@ export default async function ReportsPage({
 
   // This academic year: from its first day to today (or its last day, if
   // that has passed).
-  const year = mode === 'year' ? await getCurrentAcademicYear() : null
+  const { year, error: yearError } =
+    mode === 'year'
+      ? await currentAcademicYear(today)
+      : { year: null, error: null }
   const yearEnd = year && year.end_date < today ? year.end_date : today
 
   // Selector props
@@ -84,13 +135,6 @@ export default async function ReportsPage({
     from: rangeFrom,
     to: rangeTo,
   }
-
-  const fmtShort = (d: string) =>
-    formatCalendarDate(d, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    })
 
   // Build heading subtitle
   let subtitle: string
@@ -119,6 +163,8 @@ export default async function ReportsPage({
     })
   } else if (year) {
     subtitle = `Academic year ${year.code} · ${fmtShort(year.start_date)} – ${fmtShort(yearEnd)}`
+  } else if (mode === 'year') {
+    subtitle = 'This academic year'
   } else {
     subtitle = `${fmtShort(rangeFrom)} – ${fmtShort(rangeTo)}`
   }
@@ -180,11 +226,31 @@ export default async function ReportsPage({
         label: 'Staff Attendance',
         value: `${staffAttendedCount}/${teachingStaff.length}`,
         sub: pct(staffAttendedCount, teachingStaff.length),
+        help: (
+          <CalculationHelp label="How staff attendance % is worked out">
+            <p>
+              <strong>Staff attendance %</strong> = staff who signed in on this
+              day ÷ teaching staff (teachers and the headteacher).
+            </p>
+          </CalculationHelp>
+        ),
       },
       {
         label: 'Student Attendance',
         value: `${totals.distinctPresent}/${totals.distinctEnrolled}`,
         sub: pct(totals.distinctPresent, totals.distinctEnrolled),
+        help: (
+          <CalculationHelp label="How student attendance % is worked out">
+            <p>
+              <strong>Student attendance %</strong> = students marked present or
+              late ÷ students enrolled in a class on this day.
+            </p>
+            <p>
+              A student in two classes counts once. Students in a class whose
+              register hasn&rsquo;t been taken count as not present.
+            </p>
+          </CalculationHelp>
+        ),
       },
       {
         label: 'Students late',
@@ -201,6 +267,21 @@ export default async function ReportsPage({
           action={headerAction}
         />
         <DayReport stats={stats} enrolmentByClass={enrolmentByClass} />
+      </>
+    )
+  }
+
+  if (yearError !== null) {
+    return (
+      <>
+        <PageHeader
+          title="Reports & Analytics"
+          subtitle={subtitle}
+          action={headerAction}
+        />
+        <ReportError title="This academic year can’t be shown">
+          {yearError}
+        </ReportError>
       </>
     )
   }
@@ -223,9 +304,24 @@ export default async function ReportsPage({
       />
       <div className="mb-6 flex flex-col gap-3 rounded-xl bg-white px-6 py-4 shadow-sm ring-1 ring-gray-200 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">
-            Full attendance report
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-gray-900">
+              Full attendance report
+            </h2>
+            <CalculationHelp label="How the full report’s attendance % is worked out">
+              <p>
+                <strong>Attendance %</strong> = sessions attended ÷ sessions
+                possible. A session is one student on one taken register;
+                present and late count as attended.
+              </p>
+              <p>
+                It leaves out students who have left, test classes, registers
+                not taken on a Wednesday or Saturday, and Wednesday registers
+                for Nursery to Year 2, so its figures can differ from the
+                summary below.
+              </p>
+            </CalculationHelp>
+          </div>
           <p className="mt-0.5 text-sm text-gray-500">
             A page for the whole school and a page for each class, for{' '}
             {fmtShort(startDate)} –{' '}
@@ -254,6 +350,26 @@ export async function PeriodReportSection({
   startDate: string
   endDate: string
 }) {
+  let data
+  try {
+    data = await Promise.all([
+      getStaffAttendanceByDateRange(startDate, endDate),
+      getAttendanceByDateRange(startDate, endDate),
+      getRegistersByDateRange(startDate, endDate),
+      getEnrolmentsInRange(startDate, endDate),
+      getAllStaff(),
+      getIncidentCountsByDateRange(startDate, endDate),
+      getWorstAttenders(startDate, endDate),
+    ])
+  } catch (err) {
+    // Keep the rest of the page (and the period picker) usable.
+    logError('reports.period', err, { startDate, endDate })
+    return (
+      <ReportError title="This report could not be loaded">
+        Try again, or choose a shorter period.
+      </ReportError>
+    )
+  }
   const [
     staffAttendanceRows,
     attendanceRows,
@@ -262,15 +378,7 @@ export async function PeriodReportSection({
     staff,
     incidentCounts,
     worstAttenders,
-  ] = await Promise.all([
-    getStaffAttendanceByDateRange(startDate, endDate),
-    getAttendanceByDateRange(startDate, endDate),
-    getRegistersByDateRange(startDate, endDate),
-    getEnrolmentsInRange(startDate, endDate),
-    getAllStaff(),
-    getIncidentCountsByDateRange(startDate, endDate),
-    getWorstAttenders(startDate, endDate),
-  ])
+  ] = data
 
   // Staff days worked
   const staffAttendanceMap = new Map<string, Set<string>>()
