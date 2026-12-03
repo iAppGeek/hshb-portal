@@ -32,11 +32,12 @@ const defaultProps = {
 }
 
 describe('ReportsModeSelector', () => {
-  it('renders three mode buttons', () => {
+  it('renders four mode buttons', () => {
     render(<ReportsModeSelector {...defaultProps} />)
     expect(screen.getByText('Day')).toBeTruthy()
     expect(screen.getByText('Month')).toBeTruthy()
     expect(screen.getByText('Range')).toBeTruthy()
+    expect(screen.getByText('This academic year')).toBeTruthy()
   })
 
   it('highlights the active mode button', () => {
@@ -71,5 +72,19 @@ describe('ReportsModeSelector', () => {
     expect(pushMock).toHaveBeenCalled()
     const url = pushMock.mock.calls[0][0] as string
     expect(url).toContain('mode=month')
+  })
+
+  it('navigates to the academic year with no dates', async () => {
+    const user = userEvent.setup()
+    render(<ReportsModeSelector {...defaultProps} mode="day" />)
+    await user.click(screen.getByText('This academic year'))
+    expect(pushMock).toHaveBeenCalledWith('/reports?mode=year')
+  })
+
+  it('has no date inputs or Load button for the academic year', () => {
+    render(<ReportsModeSelector {...defaultProps} mode="year" />)
+    expect(screen.queryByLabelText('From')).toBeNull()
+    expect(screen.queryByLabelText('Date')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Load' })).toBeNull()
   })
 })

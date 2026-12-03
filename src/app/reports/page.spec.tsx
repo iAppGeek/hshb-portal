@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 vi.mock('@/auth', () => ({
@@ -21,6 +21,7 @@ vi.mock('@/db', () => ({
   getEnrolmentsInRange: vi.fn(),
   getIncidentCountsByDateRange: vi.fn(),
   getWorstAttenders: vi.fn(),
+  getCurrentAcademicYear: vi.fn(),
 }))
 
 vi.mock('./_components/ReportsModeSelector', () => ({
@@ -47,6 +48,7 @@ import {
   getEnrolmentsInRange,
   getIncidentCountsByDateRange,
   getWorstAttenders,
+  getCurrentAcademicYear,
 } from '@/db'
 
 import DayReport from './_components/DayReport'
@@ -54,6 +56,13 @@ import PeriodReport from './_components/PeriodReport'
 import ReportsPage, { PeriodReportSection } from './page'
 
 const defaultSearchParams = Promise.resolve({})
+
+/** The Suspense wrapping the period report in the page's element tree. */
+function periodSection(page: any) {
+  return page.props.children.find(
+    (child: any) => child?.props?.fallback !== undefined,
+  )
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -152,7 +161,7 @@ describe('ReportsPage', () => {
   it('picks PeriodReportSection (not DayReport) in month mode', async () => {
     const searchParams = Promise.resolve({ mode: 'month', month: '2024-03' })
     const page = (await ReportsPage({ searchParams })) as any
-    const suspense = page.props.children[1]
+    const suspense = periodSection(page)
     expect(suspense.props.children.type).toBe(PeriodReportSection)
   })
 
@@ -197,7 +206,7 @@ describe('ReportsPage', () => {
       to: '2024-03-15',
     })
     const page = (await ReportsPage({ searchParams })) as any
-    const suspense = page.props.children[1]
+    const suspense = periodSection(page)
     expect(suspense.props.children.type).toBe(PeriodReportSection)
   })
 
@@ -306,5 +315,78 @@ describe('ReportsPage', () => {
         'A Level',
       ])
     })
+  })
+
+  // ── Academic year mode ──────────────────────────────────────────────────
+
+  describe('academic year mode', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-02T12:00:00Z'))
+      vi.mocked(getCurrentAcademicYear).mockResolvedValue({
+        id: 'y1',
+        code: '2026-27',
+        start_date: '2026-09-01',
+        end_date: '2027-08-31',
+        is_current: true,
+      } as any)
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('reports from the start of the academic year to today', async () => {
+      const searchParams = Promise.resolve({ mode: 'year' })
+      const page = (await ReportsPage({ searchParams })) as any
+      const section = periodSection(page).props.children
+      expect(section.type).toBe(PeriodReportSection)
+      expect(section.props).toEqual({
+        startDate: '2026-09-01',
+        endDate: '2026-12-02',
+      })
+      render(page)
+      expect(
+        screen.getByText('Academic year 2026-27 · 1 Sept 2026 – 2 Dec 2026'),
+      ).toBeTruthy()
+      expect(
+        screen.getByTestId('mode-selector').getAttribute('data-mode'),
+      ).toBe('year')
+    })
+
+    it('stops at the last day of a year that has ended', async () => {
+      vi.mocked(getCurrentAcademicYear).mockResolvedValue({
+        id: 'y0',
+        code: '2025-26',
+        start_date: '2025-09-01',
+        end_date: '2026-08-31',
+        is_current: true,
+      } as any)
+      const page = (await ReportsPage({
+        searchParams: Promise.resolve({ mode: 'year' }),
+      })) as any
+      expect(periodSection(page).props.children.props.endDate).toBe(
+        '2026-08-31',
+      )
+    })
+  })
+
+  // ── Full attendance report link ────────────────────────────────────────
+
+  it('links to the full attendance report for the selected range', async () => {
+    const searchParams = Promise.resolve({
+      mode: 'range',
+      from: '2024-03-01',
+      to: '2024-03-15',
+    })
+    render(await ReportsPage({ searchParams }))
+    const link = screen.getByRole('link', { name: 'Open full report' })
+    expect(link.getAttribute('href')).toBe(
+      '/reports/full-attendance?from=2024-03-01&to=2024-03-15',
+    )
+  })
+
+  it('has no full report link in day mode', async () => {
+    render(await ReportsPage({ searchParams: defaultSearchParams }))
+    expect(screen.queryByRole('link', { name: 'Open full report' })).toBeNull()
   })
 })

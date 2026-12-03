@@ -43,6 +43,11 @@ const ROUTE_RULES: RouteRule[] = [
     redirectTo: '/dashboard',
   },
   {
+    route: '/reports/full-attendance',
+    allowedRoles: ['admin', 'headteacher', 'secretary'],
+    redirectTo: '/dashboard',
+  },
+  {
     // The proxy now gates every route with a `permission` in src/lib/routes.ts
     // (prefix-based), so a disallowed role never reaches the page's own
     // (still-present, finer-grained) redirect('/students') fallback.
