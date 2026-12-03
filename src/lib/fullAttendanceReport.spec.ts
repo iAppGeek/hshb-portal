@@ -336,7 +336,11 @@ describe('buildFullAttendanceReport', () => {
     })
     expect(report.school.bottom).toHaveLength(10)
     expect(report.school.alsoPerfect.map((s) => s.studentId)).toEqual(['p10'])
-    expect(report.school).toMatchObject({ rankedCount: 12, perfectCount: 11 })
+    expect(report.school).toMatchObject({
+      rankedCount: 12,
+      perfectCount: 11,
+      alsoPerfectCount: 1,
+    })
   })
 
   it('flags students in Wednesday classes who came to no Wednesday', () => {

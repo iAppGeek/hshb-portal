@@ -16,8 +16,12 @@ import {
   type SQLWrapper,
 } from 'drizzle-orm'
 import { union } from 'drizzle-orm/pg-core'
+import { cache } from 'react'
 
+import { isUuid } from '@/lib/uuid'
 import type {
+  ClassAttendanceData,
+  ClassPageData,
   FullAttendanceData,
   LessonDay,
   ReportClassSource,
@@ -38,6 +42,34 @@ import {
 
 // The full attendance report (src/lib/fullAttendanceReport.ts has the rules
 // and the row types). Every count is done here, in SQL.
+
+/** A class, for its own attendance report: its teacher and academic year. */
+export const getAttendanceReportClass = cache(
+  async (
+    id: string,
+  ): Promise<{
+    id: string
+    name: string
+    teacherId: string | null
+    yearStart: string
+    yearEnd: string
+  } | null> => {
+    // A malformed id finds nothing, rather than failing the uuid cast.
+    if (!isUuid(id)) return null
+    const [row] = await db
+      .select({
+        id: classes.id,
+        name: classes.name,
+        teacherId: classes.teacherId,
+        yearStart: academicYears.startDate,
+        yearEnd: academicYears.endDate,
+      })
+      .from(classes)
+      .innerJoin(academicYears, eq(academicYears.id, classes.academicYearId))
+      .where(eq(classes.id, id))
+    return row ?? null
+  },
+)
 
 /** Every class whose academic year overlaps [from, to], with its teacher. */
 export async function getReportClasses(
@@ -479,28 +511,61 @@ const RANKED_SHOWN = 10
 /** Students on 100% listed by name (the school page shows up to 30). */
 const PERFECT_SHOWN = 60
 
-/**
- * Everything the full attendance report shows for `scope`, read in one
- * snapshot. Classes, days and students come back unordered by class; the
- * caller arranges them (buildFullAttendanceReport).
- */
-export async function getFullAttendanceReport(
-  scope: ReportScope,
-): Promise<FullAttendanceData> {
-  const t = reportTables(scope)
-  const { sessions, classDays, classWindow, members, schoolDays } = t
+type ReportTables = ReturnType<typeof reportTables>
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+/** A query that starts with the report's common table expressions. */
+type ReportQuery = () => ReturnType<Tx['with']>
 
-  const sessionCounts = (day: SQLWrapper, attended: SQLWrapper) => ({
-    attended: countWhere(attended),
-    wedPossible: countWhere(isWed(day)),
-    wedAttended: countWhere(sql`${isWed(day)} and ${attended}`),
-    satPossible: countWhere(isSat(day)),
-    satAttended: countWhere(sql`${isSat(day)} and ${attended}`),
-  })
-  const attended = sql`${sessions.attended}`
-  const late = sql`${sessions.status} = 'late'`
-  const absent = sql`${sessions.status} = 'absent'`
-  const taken = sql`${classDays.taken}`
+/**
+ * Runs `read` in one read-only snapshot, so every query sees the same
+ * registers. `q()` starts a query with the report's tables.
+ */
+function readReport<T>(
+  t: ReportTables,
+  read: (q: ReportQuery, tx: Tx) => Promise<T>,
+): Promise<T> {
+  return db.transaction(
+    async (tx) => {
+      // The planner's JIT compiles a query this size for seconds; the data
+      // is small enough that it never pays off.
+      await tx.execute(sql`set local jit = off`)
+      return read(() => tx.with(...t.tables), tx)
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  )
+}
+
+const sessionCounts = (day: SQLWrapper, attended: SQLWrapper) => ({
+  attended: countWhere(attended),
+  wedPossible: countWhere(isWed(day)),
+  wedAttended: countWhere(sql`${isWed(day)} and ${attended}`),
+  satPossible: countWhere(isSat(day)),
+  satAttended: countWhere(sql`${isSat(day)} and ${attended}`),
+})
+
+/** What a session or class day can be, as SQL conditions. */
+function sessionMarks({ sessions, classDays }: ReportTables) {
+  return {
+    attended: sql`${sessions.attended}`,
+    late: sql`${sessions.status} = 'late'`,
+    absent: sql`${sessions.status} = 'absent'`,
+    taken: sql`${classDays.taken}`,
+  }
+}
+
+/**
+ * The rows behind the class pages: one per class, per class and school day,
+ * and per class and student. With `classId`, that class's rows only. The
+ * full report and a class's own report both read them here, from the same
+ * tables, so a class's report always matches its page in the full report.
+ */
+async function classPageRows(
+  t: ReportTables,
+  q: ReportQuery,
+  classId?: string,
+): Promise<ClassPageData> {
+  const { sessions, classDays, classWindow, members } = t
+  const { attended, late, absent, taken } = sessionMarks(t)
 
   const registerCounts = db
     .select({
@@ -562,6 +627,113 @@ export async function getFullAttendanceReport(
     .from(sessions)
     .groupBy(sessions.classId, sessions.date)
     .as('day_counts')
+
+  const classRows = await q()
+    .select({
+      classId: classWindow.classId,
+      fromDate: classWindow.fromDate,
+      wedExpected: count(registerCounts.wedExpected),
+      wedTaken: count(registerCounts.wedTaken),
+      satExpected: count(registerCounts.satExpected),
+      satTaken: count(registerCounts.satTaken),
+      possible: count(classSessions.possible),
+      attended: count(classSessions.attended),
+      wedPossible: count(classSessions.wedPossible),
+      wedAttended: count(classSessions.wedAttended),
+      satPossible: count(classSessions.satPossible),
+      satAttended: count(classSessions.satAttended),
+      late: count(classSessions.late),
+      absent: count(classSessions.absent),
+      unmarked: count(classSessions.unmarked),
+      currentStudents: count(memberCounts.currentStudents),
+      leavers: count(leaverCounts.leavers),
+    })
+    .from(classWindow)
+    .leftJoin(registerCounts, eq(registerCounts.classId, classWindow.classId))
+    .leftJoin(classSessions, eq(classSessions.classId, classWindow.classId))
+    .leftJoin(memberCounts, eq(memberCounts.classId, classWindow.classId))
+    .leftJoin(leaverCounts, eq(leaverCounts.classId, classWindow.classId))
+    .where(classId ? eq(classWindow.classId, classId) : undefined)
+
+  const classDayRows = await q()
+    .select({
+      classId: classDays.classId,
+      date: classDays.date,
+      day: classDays.day,
+      taken: classDays.taken,
+      attended: count(dayCounts.attended),
+      possible: count(dayCounts.possible),
+    })
+    .from(classDays)
+    .leftJoin(
+      dayCounts,
+      and(
+        eq(dayCounts.classId, classDays.classId),
+        eq(dayCounts.date, classDays.date),
+      ),
+    )
+    .where(classId ? eq(classDays.classId, classId) : undefined)
+    .orderBy(classDays.classId, classDays.date)
+
+  const c = sessionCounts(sessions.day, attended)
+  const studentRows = await q()
+    .select({
+      classId: members.classId,
+      studentId: members.studentId,
+      firstName: students.firstName,
+      lastName: students.lastName,
+      current: members.isCurrent,
+      classes: sql<string[]>`coalesce(${t.currentClasses.names}, '{}')`,
+      possible: sql<number>`count(${sessions.date})`.mapWith(Number),
+      ...c,
+      late: countWhere(late),
+      absent: countWhere(absent),
+      unmarked: countWhere(
+        sql`${sessions.date} is not null and ${sessions.status} is null`,
+      ),
+    })
+    .from(members)
+    .innerJoin(students, eq(students.id, members.studentId))
+    .leftJoin(
+      t.currentClasses,
+      eq(t.currentClasses.studentId, members.studentId),
+    )
+    .leftJoin(
+      sessions,
+      and(
+        eq(sessions.classId, members.classId),
+        eq(sessions.studentId, members.studentId),
+      ),
+    )
+    .where(classId ? eq(members.classId, classId) : undefined)
+    .groupBy(
+      members.classId,
+      members.studentId,
+      members.isCurrent,
+      students.id,
+      t.currentClasses.names,
+    )
+    .orderBy(
+      members.classId,
+      desc(members.isCurrent),
+      asc(students.lastName),
+      asc(students.firstName),
+    )
+
+  return { classes: classRows, classDays: classDayRows, students: studentRows }
+}
+
+/**
+ * Everything the full attendance report shows for `scope`, read in one
+ * snapshot. Classes, days and students come back unordered by class; the
+ * caller arranges them (buildFullAttendanceReport).
+ */
+export async function getFullAttendanceReport(
+  scope: ReportScope,
+): Promise<FullAttendanceData> {
+  const t = reportTables(scope)
+  const { sessions, classDays, members, schoolDays } = t
+  const { late, taken } = sessionMarks(t)
 
   const dayTotals = (() => {
     const attendedDay = sql`${t.studentDays.attended}`
@@ -650,196 +822,117 @@ export async function getFullAttendanceReport(
       .innerJoin(students, eq(students.id, ranked.studentId)),
   )
 
-  return db.transaction(
-    async (tx) => {
-      // The planner's JIT compiles a query this size for seconds; the data
-      // is small enough that it never pays off.
-      await tx.execute(sql`set local jit = off`)
-      const q = () => tx.with(...t.tables)
+  return readReport(t, async (q, tx) => {
+    const classRows = await classPageRows(t, q)
 
-      const classRows = await q()
-        .select({
-          classId: classWindow.classId,
-          fromDate: classWindow.fromDate,
-          wedExpected: count(registerCounts.wedExpected),
-          wedTaken: count(registerCounts.wedTaken),
-          satExpected: count(registerCounts.satExpected),
-          satTaken: count(registerCounts.satTaken),
-          possible: count(classSessions.possible),
-          attended: count(classSessions.attended),
-          wedPossible: count(classSessions.wedPossible),
-          wedAttended: count(classSessions.wedAttended),
-          satPossible: count(classSessions.satPossible),
-          satAttended: count(classSessions.satAttended),
-          late: count(classSessions.late),
-          absent: count(classSessions.absent),
-          unmarked: count(classSessions.unmarked),
-          currentStudents: count(memberCounts.currentStudents),
-          leavers: count(leaverCounts.leavers),
-        })
-        .from(classWindow)
-        .leftJoin(
-          registerCounts,
-          eq(registerCounts.classId, classWindow.classId),
-        )
-        .leftJoin(classSessions, eq(classSessions.classId, classWindow.classId))
-        .leftJoin(memberCounts, eq(memberCounts.classId, classWindow.classId))
-        .leftJoin(leaverCounts, eq(leaverCounts.classId, classWindow.classId))
+    const schoolDayRows = await q()
+      .select({
+        date: schoolDays.date,
+        day: schoolDays.day,
+        taken: countWhere(taken),
+        expected: sql<number>`count(${classDays.classId})`.mapWith(Number),
+      })
+      .from(schoolDays)
+      .leftJoin(classDays, eq(classDays.date, schoolDays.date))
+      .groupBy(schoolDays.date, schoolDays.day)
+      .orderBy(schoolDays.date)
 
-      const classDayRows = await q()
-        .select({
-          classId: classDays.classId,
-          date: classDays.date,
-          day: classDays.day,
-          taken: classDays.taken,
-          attended: count(dayCounts.attended),
-          possible: count(dayCounts.possible),
-        })
-        .from(classDays)
-        .leftJoin(
-          dayCounts,
+    const [totals] = await q()
+      .select({
+        wedDays: count(t.dayTypeCounts.wedDays),
+        satDays: count(t.dayTypeCounts.satDays),
+        possible: count(dayTotals.possible),
+        attended: count(dayTotals.attended),
+        wedPossible: count(dayTotals.wedPossible),
+        wedAttended: count(dayTotals.wedAttended),
+        satPossible: count(dayTotals.satPossible),
+        satAttended: count(dayTotals.satAttended),
+        students: count(studentTotals.students),
+        leavers: count(leaverTotals.leavers),
+        late: count(markTotals.late),
+        unmarked: count(markTotals.unmarked),
+        registersExpected: count(registerTotals.expected),
+        registersTaken: count(registerTotals.taken),
+        wedRegistersExpected: count(registerTotals.wedExpected),
+        wedRegistersTaken: count(registerTotals.wedTaken),
+        satRegistersExpected: count(registerTotals.satExpected),
+        satRegistersTaken: count(registerTotals.satTaken),
+      })
+      .from(t.dayTypeCounts)
+      .crossJoin(dayTotals)
+      .crossJoin(markTotals)
+      .crossJoin(registerTotals)
+      .crossJoin(studentTotals)
+      .crossJoin(leaverTotals)
+
+    const rankedList = await tx
+      .with(...t.tables, rankedRows)
+      .select({
+        studentId: rankedRows.studentId,
+        firstName: rankedRows.firstName,
+        lastName: rankedRows.lastName,
+        classes: sql<string[]>`coalesce(${t.currentClasses.names}, '{}')`,
+        possible: count(rankedRows.possible),
+        attended: count(rankedRows.attended),
+        topRank: count(rankedRows.topRank),
+        bottomRank: count(rankedRows.bottomRank),
+        rankedCount: count(rankedRows.rankedCount),
+        perfectCount: count(rankedRows.perfectCount),
+      })
+      .from(rankedRows)
+      .leftJoin(
+        t.currentClasses,
+        eq(t.currentClasses.studentId, rankedRows.studentId),
+      )
+      .where(
+        or(
+          lte(rankedRows.topRank, RANKED_SHOWN),
+          lte(rankedRows.bottomRank, RANKED_SHOWN),
           and(
-            eq(dayCounts.classId, classDays.classId),
-            eq(dayCounts.date, classDays.date),
+            sql`${rankedRows.attended} = ${rankedRows.possible}`,
+            lte(rankedRows.perfectRank, PERFECT_SHOWN),
           ),
-        )
-        .orderBy(classDays.classId, classDays.date)
+        ),
+      )
+      .orderBy(rankedRows.topRank)
 
-      const c = sessionCounts(sessions.day, attended)
-      const studentRows = await q()
-        .select({
-          classId: members.classId,
-          studentId: members.studentId,
-          firstName: students.firstName,
-          lastName: students.lastName,
-          current: members.isCurrent,
-          classes: sql<string[]>`coalesce(${t.currentClasses.names}, '{}')`,
-          possible: sql<number>`count(${sessions.date})`.mapWith(Number),
-          ...c,
-          late: countWhere(late),
-          absent: countWhere(absent),
-          unmarked: countWhere(
-            sql`${sessions.date} is not null and ${sessions.status} is null`,
-          ),
-        })
-        .from(members)
-        .innerJoin(students, eq(students.id, members.studentId))
-        .leftJoin(
-          t.currentClasses,
-          eq(t.currentClasses.studentId, members.studentId),
-        )
-        .leftJoin(
-          sessions,
-          and(
-            eq(sessions.classId, members.classId),
-            eq(sessions.studentId, members.studentId),
-          ),
-        )
-        .groupBy(
-          members.classId,
-          members.studentId,
-          members.isCurrent,
-          students.id,
-          t.currentClasses.names,
-        )
-        .orderBy(
-          members.classId,
-          desc(members.isCurrent),
-          asc(students.lastName),
-          asc(students.firstName),
-        )
+    const anomalies = await q()
+      .select({
+        classId: t.regs.classId,
+        date: t.regs.date,
+        day: sql<'wed' | 'other'>`${t.regs.day}`,
+      })
+      .from(t.regs)
+      .where(not(t.counted))
+      .orderBy(t.regs.date)
 
-      const schoolDayRows = await q()
-        .select({
-          date: schoolDays.date,
-          day: schoolDays.day,
-          taken: countWhere(taken),
-          expected: sql<number>`count(${classDays.classId})`.mapWith(Number),
-        })
-        .from(schoolDays)
-        .leftJoin(classDays, eq(classDays.date, schoolDays.date))
-        .groupBy(schoolDays.date, schoolDays.day)
-        .orderBy(schoolDays.date)
+    return {
+      ...classRows,
+      schoolDays: schoolDayRows,
+      totals: totals!,
+      ranked: rankedList,
+      anomalies,
+    }
+  })
+}
 
-      const [totals] = await q()
-        .select({
-          wedDays: count(t.dayTypeCounts.wedDays),
-          satDays: count(t.dayTypeCounts.satDays),
-          possible: count(dayTotals.possible),
-          attended: count(dayTotals.attended),
-          wedPossible: count(dayTotals.wedPossible),
-          wedAttended: count(dayTotals.wedAttended),
-          satPossible: count(dayTotals.satPossible),
-          satAttended: count(dayTotals.satAttended),
-          students: count(studentTotals.students),
-          leavers: count(leaverTotals.leavers),
-          late: count(markTotals.late),
-          unmarked: count(markTotals.unmarked),
-          registersExpected: count(registerTotals.expected),
-          registersTaken: count(registerTotals.taken),
-          wedRegistersExpected: count(registerTotals.wedExpected),
-          wedRegistersTaken: count(registerTotals.wedTaken),
-          satRegistersExpected: count(registerTotals.satExpected),
-          satRegistersTaken: count(registerTotals.satTaken),
-        })
-        .from(t.dayTypeCounts)
-        .crossJoin(dayTotals)
-        .crossJoin(markTotals)
-        .crossJoin(registerTotals)
-        .crossJoin(studentTotals)
-        .crossJoin(leaverTotals)
-
-      const rankedList = await tx
-        .with(...t.tables, rankedRows)
-        .select({
-          studentId: rankedRows.studentId,
-          firstName: rankedRows.firstName,
-          lastName: rankedRows.lastName,
-          classes: sql<string[]>`coalesce(${t.currentClasses.names}, '{}')`,
-          possible: count(rankedRows.possible),
-          attended: count(rankedRows.attended),
-          topRank: count(rankedRows.topRank),
-          bottomRank: count(rankedRows.bottomRank),
-          rankedCount: count(rankedRows.rankedCount),
-          perfectCount: count(rankedRows.perfectCount),
-        })
-        .from(rankedRows)
-        .leftJoin(
-          t.currentClasses,
-          eq(t.currentClasses.studentId, rankedRows.studentId),
-        )
-        .where(
-          or(
-            lte(rankedRows.topRank, RANKED_SHOWN),
-            lte(rankedRows.bottomRank, RANKED_SHOWN),
-            and(
-              sql`${rankedRows.attended} = ${rankedRows.possible}`,
-              lte(rankedRows.perfectRank, PERFECT_SHOWN),
-            ),
-          ),
-        )
-        .orderBy(rankedRows.topRank)
-
-      const anomalies = await q()
-        .select({
-          classId: t.regs.classId,
-          date: t.regs.date,
-          day: sql<'wed' | 'other'>`${t.regs.day}`,
-        })
-        .from(t.regs)
-        .where(not(t.counted))
-        .orderBy(t.regs.date)
-
-      return {
-        classes: classRows,
-        classDays: classDayRows,
-        students: studentRows,
-        schoolDays: schoolDayRows,
-        totals: totals!,
-        ranked: rankedList,
-        anomalies,
-      }
-    },
-    { isolationLevel: 'repeatable read', accessMode: 'read only' },
-  )
+/**
+ * One class's page of the full report for `scope`: the same rows, read the
+ * same way, for `classId` alone. `reportedClassIds` are the classes the full
+ * report would show, which decide whether class names carry their year.
+ */
+export async function getClassAttendanceReport(
+  scope: ReportScope,
+  classId: string,
+): Promise<ClassAttendanceData> {
+  const t = reportTables(scope)
+  return readReport(t, async (q) => {
+    const reported = await q()
+      .select({ classId: t.classWindow.classId })
+      .from(t.classWindow)
+    return {
+      reportedClassIds: reported.map((row) => row.classId),
+      ...(await classPageRows(t, q, classId)),
+    }
+  })
 }

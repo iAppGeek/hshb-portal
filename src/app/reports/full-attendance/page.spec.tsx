@@ -15,14 +15,14 @@ vi.mock('@/db', () => ({
   getFullAttendanceReport: vi.fn(),
 }))
 
-vi.mock('./_components/FullAttendanceReport', () => ({
+vi.mock('@/components/attendance-report/FullAttendanceReport', () => ({
   default: vi.fn(() => <div data-testid="report" />),
 }))
 
 import { auth } from '@/auth'
 import { getFullAttendanceReport, getReportClasses } from '@/db'
+import FullAttendanceReport from '@/components/attendance-report/FullAttendanceReport'
 
-import FullAttendanceReport from './_components/FullAttendanceReport'
 import FullAttendanceReportPage, { generateMetadata } from './page'
 
 const emptyData = {

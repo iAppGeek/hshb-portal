@@ -5,27 +5,9 @@ import {
   isolatedPastAcademicYear,
   sql,
 } from '../../fixtures/seed'
+import { onOrAfter, pdfPageCount, plusDays } from '../../fixtures/report'
 
 test.use({ storageState: 'e2e/.auth/admin.json' })
-
-function plusDays(date: string, days: number): string {
-  const [year, month, day] = date.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days))
-    .toISOString()
-    .slice(0, 10)
-}
-
-/** The first date on or after `date` that falls on `weekday` (0 = Sunday). */
-function onOrAfter(date: string, weekday: number): string {
-  const [year, month, day] = date.split('-').map(Number)
-  const current = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
-  return plusDays(date, (weekday - current + 7) % 7)
-}
-
-/** Pages in a PDF Chromium printed: one `/Type /Page` object each. */
-function pdfPageCount(pdf: Buffer): number {
-  return pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g)?.length ?? 0
-}
 
 test('prints the whole school and each class on its own A4 page', async ({
   page,

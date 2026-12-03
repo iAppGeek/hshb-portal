@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 
 import {
+  buildClassAttendanceReport,
   buildFullAttendanceReport,
   type FullAttendanceData,
+  type ReportClassDayRow,
+  type ReportRankedRow,
   type ReportClassSource,
 } from '@/lib/fullAttendanceReport'
 
-import FullAttendanceReport from './FullAttendanceReport'
+import FullAttendanceReport, {
+  capped,
+  ClassAttendanceReport,
+} from './FullAttendanceReport'
 
 const counts = {
   possible: 0,
@@ -314,5 +320,86 @@ describe('FullAttendanceReport', () => {
     expect(
       within(year3).getByText(/Moved out of this class during the period/),
     ).toBeTruthy()
+  })
+})
+
+describe('capped', () => {
+  it('lists everything up to the limit', () => {
+    expect(capped(['a', 'b', 'c'], 3)).toBe('a, b, c')
+    expect(capped([], 3)).toBe('')
+  })
+
+  it('says how many more there are past the limit', () => {
+    expect(capped(['a', 'b', 'c', 'd'], 2)).toBe('a, b +2 more')
+    expect(capped(['a', 'b'], 2, 1_250, '; ')).toBe('a; b +1,248 more')
+  })
+})
+
+describe('long lists', () => {
+  it('lists the first 30 others on 100%, then how many more', () => {
+    const ranked: ReportRankedRow[] = Array.from({ length: 45 }, (_, i) => ({
+      studentId: `p${i}`,
+      firstName: 'Pupil',
+      lastName: `Number${String(i).padStart(2, '0')}`,
+      classes: ['Year 3'],
+      possible: 4,
+      attended: 4,
+      topRank: i + 1,
+      bottomRank: 45 - i,
+      rankedCount: 45,
+      perfectCount: 45,
+    }))
+    renderReport({ ranked })
+    const school = screen.getByRole('region', { name: 'Whole school' })
+    // 10 are in the top 10 table; 30 of the other 35 are named.
+    const note = within(school).getByText(/Also on 100%/)
+    expect(note.textContent).toMatch(
+      /Also on 100%: Pupil Number10 \(Year 3\), .*Pupil Number39 \(Year 3\) \+5 more\.$/,
+    )
+    expect(note.textContent).not.toContain('Number40')
+  })
+
+  it('lists the first 16 missed registers, then how many more', () => {
+    const missed: ReportClassDayRow[] = Array.from({ length: 20 }, (_, i) => ({
+      classId: 'y3',
+      date: `2026-10-${String(i + 1).padStart(2, '0')}`,
+      day: 'sat',
+      taken: false,
+      attended: 0,
+      possible: 0,
+    }))
+    renderReport({ classDays: [...data.classDays, ...missed] })
+    const year3 = screen.getByRole('region', { name: 'Year 3' })
+    const callout = within(year3).getByText(
+      /Register not taken on 21 school days/,
+    ).parentElement!
+    expect(callout.textContent).toMatch(/\+5 more$/)
+  })
+})
+
+describe('ClassAttendanceReport', () => {
+  it('is the class’s page of the full report, on its own', () => {
+    renderReport()
+    const full = screen.getByRole('region', { name: 'Year 3' })
+    const fullText = full.textContent!.replace('Page 3 of 3', '')
+    const fullHtml = full.innerHTML.replace('Page 3 of 3', '')
+
+    const { container } = render(
+      <ClassAttendanceReport
+        report={buildClassAttendanceReport({
+          from: '2026-09-01',
+          to: '2026-09-30',
+          sources,
+          data: { ...data, reportedClassIds: ['y1', 'y3'] },
+          classId: 'y3',
+        })!}
+        generated="03/12/2026, 09:00"
+      />,
+    )
+    const sheets = within(container).getAllByRole('region')
+    expect(sheets).toHaveLength(1)
+    expect(within(sheets[0]).getByText('Page 1 of 1')).toBeTruthy()
+    expect(sheets[0].textContent!.replace('Page 1 of 1', '')).toBe(fullText)
+    expect(sheets[0].innerHTML.replace('Page 1 of 1', '')).toBe(fullHtml)
   })
 })

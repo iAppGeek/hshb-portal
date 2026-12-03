@@ -141,14 +141,23 @@ export type ReportAnomalyRow = {
   day: 'wed' | 'other'
 }
 
-export type FullAttendanceData = {
+/** The rows behind the class pages. */
+export type ClassPageData = {
   classes: ReportClassRow[]
   classDays: ReportClassDayRow[]
   students: ReportStudentRow[]
+}
+
+export type FullAttendanceData = ClassPageData & {
   schoolDays: ReportSchoolDayRow[]
   totals: ReportTotals
   ranked: ReportRankedRow[]
   anomalies: ReportAnomalyRow[]
+}
+
+/** One class's rows, and every class the full report would show. */
+export type ClassAttendanceData = ClassPageData & {
+  reportedClassIds: string[]
 }
 
 const TOP = 10
@@ -271,8 +280,10 @@ export type FullAttendanceReport = {
     perfectCount: number
     top: RankedStudent[]
     bottom: RankedStudent[]
-    /** On 100% but not in the top 10, by surname. */
+    /** On 100% but not in the top 10, by surname (the first of them). */
     alsoPerfect: RankedStudent[]
+    /** How many are on 100% but not in the top 10. */
+    alsoPerfectCount: number
     /** Days when fewer than half the classes due a register took one. */
     lowRegisterDays: ReportSchoolDayRow[]
     /** Students still in a Wednesday class who came to no Wednesday lesson. */
@@ -324,21 +335,15 @@ function rankedStudent(row: ReportRankedRow): RankedStudent {
 }
 
 /**
- * Arranges the report query's rows into the school page and the class pages,
- * classes in school order. `sources` are every class in the range, so test
- * classes and classes that never ran can be named as left out.
+ * The class pages, in school order, and the academic years of the classes
+ * the report shows (`reportedIds`): with more than one, class names carry
+ * their year. Shared by the full report and a class's own report.
  */
-export function buildFullAttendanceReport({
-  from,
-  to,
-  sources,
-  data,
-}: {
-  from: string
-  to: string
-  sources: readonly ReportClassSource[]
-  data: FullAttendanceData
-}): FullAttendanceReport {
+function reportClasses(
+  sources: readonly ReportClassSource[],
+  data: ClassPageData,
+  reportedIds: readonly string[],
+) {
   const sourceById = new Map(sources.map((c) => [c.id, c]))
   const reported = data.classes
     .map((row) => ({ row, source: sourceById.get(row.classId) }))
@@ -354,7 +359,9 @@ export function buildFullAttendanceReport({
     )
 
   const yearCodes = [
-    ...new Set(reported.map((c) => c.source.academicYearCode)),
+    ...new Set(
+      reportedIds.flatMap((id) => sourceById.get(id)?.academicYearCode ?? []),
+    ),
   ].sort()
   const label = (c: ReportClassSource) =>
     yearCodes.length > 1 ? `${c.name} (${c.academicYearCode})` : c.name
@@ -406,6 +413,30 @@ export function buildFullAttendanceReport({
       moved: rows.filter((s) => !s.current).map(student),
     }
   })
+  return { sourceById, yearCodes, label, classes }
+}
+
+/**
+ * Arranges the report query's rows into the school page and the class pages,
+ * classes in school order. `sources` are every class in the range, so test
+ * classes and classes that never ran can be named as left out.
+ */
+export function buildFullAttendanceReport({
+  from,
+  to,
+  sources,
+  data,
+}: {
+  from: string
+  to: string
+  sources: readonly ReportClassSource[]
+  data: FullAttendanceData
+}): FullAttendanceReport {
+  const { sourceById, yearCodes, label, classes } = reportClasses(
+    sources,
+    data,
+    data.classes.map((c) => c.classId),
+  )
 
   const top = data.ranked
     .filter((r) => r.topRank <= TOP)
@@ -463,6 +494,7 @@ export function buildFullAttendanceReport({
     }))
 
   const schoolDays = data.schoolDays
+  const perfectCount = data.ranked[0]?.perfectCount ?? 0
   return {
     from,
     to,
@@ -473,10 +505,12 @@ export function buildFullAttendanceReport({
       firstDay: schoolDays[0]?.date ?? null,
       lastDay: schoolDays.at(-1)?.date ?? null,
       rankedCount: data.ranked[0]?.rankedCount ?? 0,
-      perfectCount: data.ranked[0]?.perfectCount ?? 0,
+      perfectCount,
       top: top.map(rankedStudent),
       bottom: bottom.map(rankedStudent),
       alsoPerfect: alsoPerfect.map(rankedStudent),
+      alsoPerfectCount:
+        perfectCount - top.filter((r) => r.attended === r.possible).length,
       lowRegisterDays: schoolDays.filter((d) => d.taken * 2 < d.expected),
       noWednesday,
       noWednesdayInBottom: noWednesday.filter((s) => bottomIds.has(s.studentId))
@@ -486,4 +520,38 @@ export function buildFullAttendanceReport({
     },
     classes,
   }
+}
+
+/** One class's page of the full report, for the class's own report. */
+export type ClassAttendanceReport = {
+  from: string
+  to: string
+  yearCodes: string[]
+  cls: ReportClass
+}
+
+/**
+ * Arranges one class's rows exactly as its page in the full report, or null
+ * when the full report would not show the class.
+ */
+export function buildClassAttendanceReport({
+  from,
+  to,
+  sources,
+  data,
+  classId,
+}: {
+  from: string
+  to: string
+  sources: readonly ReportClassSource[]
+  data: ClassAttendanceData
+  classId: string
+}): ClassAttendanceReport | null {
+  const { yearCodes, classes } = reportClasses(
+    sources,
+    data,
+    data.reportedClassIds,
+  )
+  const cls = classes.find((c) => c.id === classId)
+  return cls ? { from, to, yearCodes, cls } : null
 }

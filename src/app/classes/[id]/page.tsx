@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { type Metadata } from 'next'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { requireSession } from '@/auth/require'
@@ -74,7 +75,13 @@ export default async function ClassRegisterPage({
           backHref="/classes"
           backLabel="Classes"
           action={
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+              <Link
+                href={`/classes/${cls.id}/attendance-report`}
+                className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200"
+              >
+                Attendance report
+              </Link>
               <EmailClassDropdown
                 students={students}
                 subject={`${cls.name} — Class register`}

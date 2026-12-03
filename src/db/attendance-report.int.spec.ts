@@ -2,11 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import {
+  buildClassAttendanceReport,
   buildFullAttendanceReport,
   reportScope,
 } from '@/lib/fullAttendanceReport'
 
-import { getFullAttendanceReport, getReportClasses } from './attendance-report'
+import {
+  getAttendanceReportClass,
+  getClassAttendanceReport,
+  getFullAttendanceReport,
+  getReportClasses,
+} from './attendance-report'
 import { db } from './client'
 import {
   attendance,
@@ -164,6 +170,30 @@ async function fullReport(from = FROM, to = TO) {
   return buildFullAttendanceReport({ from, to, sources, data })
 }
 
+/** One class's own report, built from its own query, as its page shows it. */
+async function classReport(classId: string, from = FROM, to = TO) {
+  const sources = await getReportClasses(from, to)
+  const data = await getClassAttendanceReport(
+    reportScope(from, to, sources),
+    classId,
+  )
+  return buildClassAttendanceReport({ from, to, sources, data, classId })
+}
+
+/** Every class's own report is exactly its page in the full report. */
+async function expectClassReportsMatch(from = FROM, to = TO) {
+  const full = await fullReport(from, to)
+  expect(full.classes.length).toBeGreaterThan(0)
+  for (const cls of full.classes) {
+    expect(await classReport(cls.id, from, to)).toEqual({
+      from,
+      to,
+      yearCodes: full.yearCodes,
+      cls,
+    })
+  }
+}
+
 describe('getReportClasses', () => {
   it('returns the classes whose academic year overlaps the range', async () => {
     const rows = await getReportClasses(FROM, TO)
@@ -186,6 +216,25 @@ describe('getReportClasses', () => {
 
   it('returns nothing for a range outside every academic year', async () => {
     expect(await getReportClasses('2030-01-01', '2030-01-31')).toEqual([])
+  })
+})
+
+describe('getAttendanceReportClass', () => {
+  it('returns the class with its teacher and academic year', async () => {
+    expect(await getAttendanceReportClass(SEED.classes.alpha)).toEqual({
+      id: SEED.classes.alpha,
+      name: 'Alpha',
+      teacherId: SEED.staff.teacher,
+      yearStart: '2026-09-01',
+      yearEnd: '2027-08-31',
+    })
+  })
+
+  it('returns null for an unknown or malformed id', async () => {
+    expect(
+      await getAttendanceReportClass('10000000-0000-0000-0000-0000000000ff'),
+    ).toBeNull()
+    expect(await getAttendanceReportClass('not-a-uuid')).toBeNull()
   })
 })
 
@@ -580,6 +629,8 @@ describe('getFullAttendanceReport', () => {
       expect(built.classes[0].moved).toMatchObject([
         { firstName: 'Bob', nowIn: 'Alpha' },
       ])
+      // A class's own report names it with its year too.
+      await expectClassReportsMatch(from, to)
     } finally {
       await db.delete(attendance).where(eq(attendance.classId, PRIOR))
       await db
@@ -711,5 +762,45 @@ describe('the report built from the query', () => {
           ),
         )
     }
+  })
+})
+
+describe('getClassAttendanceReport', () => {
+  it('reads only that class’s rows', async () => {
+    const sources = await getReportClasses(FROM, TO)
+    const data = await getClassAttendanceReport(
+      reportScope(FROM, TO, sources),
+      SEED.classes.gamma,
+    )
+    expect(data.classes.map((c) => c.classId)).toEqual([SEED.classes.gamma])
+    expect(
+      new Set([...data.classDays, ...data.students].map((r) => r.classId)),
+    ).toEqual(new Set([SEED.classes.gamma]))
+    // Every class the full report shows, for its labels.
+    expect([...data.reportedClassIds].sort()).toEqual(
+      [SEED.classes.alpha, SEED.classes.beta, SEED.classes.gamma, DELTA].sort(),
+    )
+  })
+
+  it('gives each class exactly its page in the full report', async () => {
+    await expectClassReportsMatch()
+    // Mid-month, so classes are clipped and Carol has only just moved.
+    await expectClassReportsMatch('2026-09-10', '2026-09-20')
+  })
+
+  it('keeps the school’s days, so a class still sees the registers it missed', async () => {
+    // The school days come from every class's registers, not just this one's.
+    const full = await fullReport()
+    const gappy = full.classes.find((c) => c.registers.missing.length > 0)
+    expect(gappy).toBeDefined()
+    const own = await classReport(gappy!.id)
+    expect(own?.cls.registers.missing).toEqual(gappy!.registers.missing)
+    expect(own?.cls.days.some((d) => !d.taken)).toBe(true)
+  })
+
+  it('is null for a class the full report leaves out', async () => {
+    expect(await classReport(TEST_CLASS)).toBeNull()
+    // Delta's only register is after this range, and it has no students.
+    expect(await classReport(DELTA, '2026-09-01', '2026-09-12')).toBeNull()
   })
 })

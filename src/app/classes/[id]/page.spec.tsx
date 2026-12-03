@@ -146,6 +146,16 @@ describe('ClassRegisterPage', () => {
     await expect(renderPage()).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404')
   })
 
+  it("links the class's teacher to the class's attendance report", async () => {
+    mockSession('teacher', 'staff-1')
+    mockClass(makeClass())
+    await renderPage()
+
+    expect(
+      screen.getByRole('link', { name: 'Attendance report' }),
+    ).toHaveAttribute('href', '/classes/class-1/attendance-report')
+  })
+
   it("shows the teacher's work email as a mailto link, not a phone number", async () => {
     mockSession('admin')
     mockClass(makeClass())

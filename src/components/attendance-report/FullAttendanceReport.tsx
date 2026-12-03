@@ -4,6 +4,7 @@ import { formatCalendarDate } from '@/lib/datetime'
 import {
   attendanceBand,
   percent,
+  type ClassAttendanceReport as ClassReport,
   type FullAttendanceReport as Report,
   type RankedStudent,
   type ReportClass,
@@ -13,8 +14,15 @@ import {
 import styles from './report.module.css'
 
 const SCHOOL = 'Hellenic School of High Barnet'
-/** "Also on 100%" names are listed only when there are this many or fewer. */
-const MAX_PERFECT_LISTED = 30
+
+// Long lists stop at these lengths and end "+N more", so a busy period
+// can't push a page past one A4 sheet.
+const PERFECT_LISTED = 30
+const NO_WEDNESDAY_LISTED = 20
+const LOW_DAYS_LISTED = 10
+const EXCLUDED_LISTED = 10
+const ANOMALIES_LISTED = 8
+const MISSING_LISTED = 16
 
 function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ')
@@ -31,6 +39,23 @@ const listName = (s: { firstName: string; lastName: string }) =>
   `${s.firstName} ${s.lastName}`
 const tableName = (s: { firstName: string; lastName: string }) =>
   `${s.lastName}, ${s.firstName}`
+
+/**
+ * The first `max` items joined, then "+N more" for the rest of `total`
+ * (which can count items not passed in).
+ */
+export function capped(
+  items: readonly string[],
+  max: number,
+  total = items.length,
+  separator = ', ',
+): string {
+  const shown = items.slice(0, max)
+  const more = total - shown.length
+  return more > 0
+    ? `${shown.join(separator)} +${num(more)} more`
+    : shown.join(separator)
+}
 
 function Dot({ value }: { value: number }): ReactElement {
   return <span className={cx(styles.dot, styles[attendanceBand(value)])} />
@@ -286,21 +311,25 @@ function schoolNotes(report: Report): ReactNode[] {
     `A session is one student on one taken register. Present and late count as attended; absent and unmarked do not (${num(school.late)} late, ${num(school.unmarked)} unmarked). Days with no register are not counted against students.`,
     `${plural(school.leavers, 'student')} who left the school ${school.leavers === 1 ? 'is' : 'are'} excluded from every figure, including attendance before they left.`,
     `Top and bottom 10 rank ${plural(school.rankedCount, 'student')} with sessions on at least half the school days open to them, so recent joiners are left out. ${plural(school.perfectCount, 'student')} ${school.perfectCount === 1 ? 'has' : 'have'} 100% attendance${school.perfectCount > 10 ? '; ties are broken by most sessions, then surname' : ''}.${
-      school.alsoPerfect.length > 0 &&
-      school.alsoPerfect.length <= MAX_PERFECT_LISTED
-        ? ` Also on 100%: ${school.alsoPerfect
-            .map((s) => `${listName(s)} (${s.classes ?? '—'})`)
-            .join(', ')}.`
+      school.alsoPerfectCount > 0
+        ? ` Also on 100%: ${capped(
+            school.alsoPerfect.map(
+              (s) => `${listName(s)} (${s.classes ?? '—'})`,
+            ),
+            PERFECT_LISTED,
+            school.alsoPerfectCount,
+          )}.`
         : ''
     }`,
   ]
   if (school.lowRegisterDays.length) {
     notes.push(
-      `Fewer than half of classes took a register on ${school.lowRegisterDays
-        .map((d) => `${shortDate(d.date)} (${d.taken}/${d.expected})`)
-        .join(
-          ', ',
-        )}. Check whether the school was open that day; if not, those registers were entered on the wrong date.`,
+      `Fewer than half of classes took a register on ${capped(
+        school.lowRegisterDays.map(
+          (d) => `${shortDate(d.date)} (${d.taken}/${d.expected})`,
+        ),
+        LOW_DAYS_LISTED,
+      )}. Check whether the school was open that day; if not, those registers were entered on the wrong date.`,
     )
   }
   if (school.noWednesday.length) {
@@ -314,28 +343,33 @@ function schoolNotes(report: Report): ReactNode[] {
         {school.noWednesdayInBottom > 0 &&
           ` (${school.noWednesdayInBottom} of the bottom 10)`}
         :{' '}
-        {school.noWednesday
-          .map((s) => `${listName(s)} (${s.className})`)
-          .join(', ')}
+        {capped(
+          school.noWednesday.map((s) => `${listName(s)} (${s.className})`),
+          NO_WEDNESDAY_LISTED,
+        )}
         .
       </>,
     )
   }
   if (school.excludedClasses.length) {
     notes.push(
-      `Not included: ${school.excludedClasses
-        .map((c) => `${c.name} (${c.reason})`)
-        .join(', ')}.`,
+      `Not included: ${capped(
+        school.excludedClasses.map((c) => `${c.name} (${c.reason})`),
+        EXCLUDED_LISTED,
+      )}.`,
     )
   }
   if (school.anomalies.length) {
     notes.push(
-      `Not counted: ${school.anomalies
-        .map(
+      `Not counted: ${capped(
+        school.anomalies.map(
           (a) =>
             `${a.className} register on ${shortDate(a.date)} (${a.reason})`,
-        )
-        .join('; ')}.`,
+        ),
+        ANOMALIES_LISTED,
+        school.anomalies.length,
+        '; ',
+      )}.`,
     )
   }
   return notes
@@ -664,7 +698,10 @@ function ClassSheet({
           <strong>
             ⚠ Register not taken on {plural(r.missing.length, 'school day')}:
           </strong>{' '}
-          {r.missing.map((m) => shortDate(m.date)).join(', ')}
+          {capped(
+            r.missing.map((m) => shortDate(m.date)),
+            MISSING_LISTED,
+          )}
         </div>
       ) : (
         expected > 0 && (
@@ -766,6 +803,20 @@ function yearLabel(codes: string[]): string | null {
   return `Academic years ${codes.slice(0, -1).join(', ')} and ${codes.at(-1)}`
 }
 
+/** The headings and footer every page of a report shares. */
+function pageText(
+  report: { from: string; to: string; yearCodes: string[] },
+  generated: string,
+) {
+  const year = yearLabel(report.yearCodes)
+  const period = `${longDate(report.from)} – ${longDate(report.to)}`
+  return {
+    schoolEyebrow: [SCHOOL, year].filter(Boolean).join(' · '),
+    classEyebrow: [SCHOOL, year, period].filter(Boolean).join(' · '),
+    footer: `HSHB attendance report · ${period} · Generated ${generated}`,
+  }
+}
+
 /** The whole school on page 1, then a page for each class. */
 export default function FullAttendanceReport({
   report,
@@ -775,11 +826,7 @@ export default function FullAttendanceReport({
   /** When the report was generated, as shown in each page's footer. */
   generated: string
 }): ReactElement {
-  const year = yearLabel(report.yearCodes)
-  const period = `${longDate(report.from)} – ${longDate(report.to)}`
-  const schoolEyebrow = [SCHOOL, year].filter(Boolean).join(' · ')
-  const classEyebrow = [SCHOOL, year, period].filter(Boolean).join(' · ')
-  const footer = `HSHB attendance report · ${period} · Generated ${generated}`
+  const { schoolEyebrow, classEyebrow, footer } = pageText(report, generated)
   const pages = 1 + report.classes.length
 
   return (
@@ -798,6 +845,25 @@ export default function FullAttendanceReport({
           <ClassSheet cls={cls} eyebrow={classEyebrow} />
         </Sheet>
       ))}
+    </div>
+  )
+}
+
+/** One class's page, exactly as in the full report, as a report of its own. */
+export function ClassAttendanceReport({
+  report,
+  generated,
+}: {
+  report: ClassReport
+  /** When the report was generated, as shown in the page's footer. */
+  generated: string
+}): ReactElement {
+  const { classEyebrow, footer } = pageText(report, generated)
+  return (
+    <div className={styles.sheets}>
+      <Sheet page={1} pages={1} footer={footer} label={report.cls.name}>
+        <ClassSheet cls={report.cls} eyebrow={classEyebrow} />
+      </Sheet>
     </div>
   )
 }

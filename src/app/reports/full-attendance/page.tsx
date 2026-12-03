@@ -1,6 +1,10 @@
 import { type Metadata } from 'next'
 
 import { requireRouteAccess } from '@/auth/require'
+import FitSheets from '@/components/attendance-report/FitSheets'
+import FullAttendanceReport from '@/components/attendance-report/FullAttendanceReport'
+import ReportPrintSetup from '@/components/attendance-report/ReportPrintSetup'
+import SavePdfButton from '@/components/attendance-report/SavePdfButton'
 import { getFullAttendanceReport, getReportClasses } from '@/db'
 import {
   formatCalendarDate,
@@ -15,21 +19,7 @@ import {
 
 import PageHeader from '../../_components/PageHeader'
 
-import FitSheets from './_components/FitSheets'
-import FullAttendanceReport from './_components/FullAttendanceReport'
-import SavePdfButton from './_components/SavePdfButton'
-
 type SearchParams = Promise<{ from?: string; to?: string }>
-
-// Each sheet is exactly one A4 page, so the page itself has no margin, and
-// the portal's layout (sidebar, padding, grey background) is printed away.
-const PRINT_SETUP = `
-@page { size: A4 portrait; margin: 0; }
-@media print {
-  html, body { background: #fff !important; }
-  body > div { display: block !important; min-height: 0 !important; background: #fff !important; }
-  main { padding: 0 !important; overflow: visible !important; }
-}`
 
 const shortDate = (date: string) =>
   formatCalendarDate(date, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -86,7 +76,7 @@ export default async function FullAttendanceReportPage({
 
   return (
     <>
-      <style>{PRINT_SETUP}</style>
+      <ReportPrintSetup />
       <div className="print:hidden">
         <PageHeader
           title="Full attendance report"
@@ -101,8 +91,8 @@ export default async function FullAttendanceReportPage({
           the destination. Each sheet below is one A4 page.
         </p>
       </div>
-      <FullAttendanceReport report={report} generated={generated} />
       <FitSheets />
+      <FullAttendanceReport report={report} generated={generated} />
     </>
   )
 }

@@ -15,6 +15,8 @@ const PENDING_REGISTRATION_ID = '80000000-0000-0000-0000-000000000001'
 const PENDING_PHOTO_OPT_OUT_ID = '82000000-0000-0000-0000-000000000001'
 // Teacher staff seed ID from supabase/seed.sql
 const TEACHER_STAFF_ID = '00000000-0000-0000-0000-000000000002'
+// Class Alpha seed ID from supabase/seed.sql, taught by the seed teacher
+const ALPHA_CLASS_ID = '10000000-0000-0000-0000-000000000001'
 
 const ROUTE_RULES: RouteRule[] = [
   {
@@ -45,6 +47,13 @@ const ROUTE_RULES: RouteRule[] = [
   {
     route: '/reports/full-attendance',
     allowedRoles: ['admin', 'headteacher', 'secretary'],
+    redirectTo: '/dashboard',
+  },
+  {
+    // Every role, including the class's own teacher (the seed teacher
+    // teaches Alpha).
+    route: `/classes/${ALPHA_CLASS_ID}/attendance-report`,
+    allowedRoles: ['admin', 'headteacher', 'teacher', 'secretary'],
     redirectTo: '/dashboard',
   },
   {

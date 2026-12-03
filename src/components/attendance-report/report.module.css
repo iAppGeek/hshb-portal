@@ -39,6 +39,19 @@
   line-height: 1.35;
 }
 
+/* Too full even at the smallest size (FitSheets): grow rather than cut it
+   off, so it prints over more than one page. */
+.sheet[data-overflow] {
+  height: auto;
+  min-height: 297mm;
+}
+
+@media screen {
+  .sheet[data-overflow] {
+    outline: 2px solid var(--critical);
+  }
+}
+
 @media print {
   .sheets {
     overflow: visible;
@@ -288,7 +301,8 @@
 
 .days {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  /* 8 across at full size; more as FitSheets shrinks the text. */
+  grid-template-columns: repeat(auto-fill, minmax(6.6em, 1fr));
   gap: 0.3em;
 }
 
