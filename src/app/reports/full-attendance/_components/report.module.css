@@ -113,7 +113,7 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 0.7em;
 }
 
@@ -152,6 +152,7 @@
 .tileSub {
   color: var(--ink-2);
   font-size: 0.8em;
+  text-wrap: balance;
 }
 
 .okText {

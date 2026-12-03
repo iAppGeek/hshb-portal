@@ -146,6 +146,12 @@ test('prints the whole school and each class on its own A4 page', async ({
     ).toBeVisible()
     await expect(school.getByText('80.0%')).toBeVisible()
     await expect(school.getByText('⚠ 1 missed')).toBeVisible()
+    // Amy and Cat came to every session; Ben missed his only one.
+    const perfect = school
+      .getByText('100% attendance', { exact: true })
+      .locator('..')
+    await expect(perfect).toContainText('2 / 3')
+    await expect(perfect).toContainText('66.7% of ranked students')
     const year1Row = school.getByRole('row').filter({ hasText: 'Year 1' })
     await expect(year1Row.getByText('No Wed')).toBeVisible()
     await expect(year1Row.getByText('(−1)')).toBeVisible()

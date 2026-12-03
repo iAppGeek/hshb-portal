@@ -186,12 +186,12 @@ const data: FullAttendanceData = {
   anomalies: [],
 }
 
-function renderReport() {
+function renderReport(extra: Partial<FullAttendanceData> = {}) {
   const report = buildFullAttendanceReport({
     from: '2026-09-01',
     to: '2026-09-30',
     sources,
-    data,
+    data: { ...data, ...extra },
   })
   render(<FullAttendanceReport report={report} generated="03/12/2026, 09:00" />)
 }
@@ -236,6 +236,51 @@ describe('FullAttendanceReport', () => {
     expect(
       within(school).getByText(/1 student who left the school is excluded/),
     ).toBeTruthy()
+  })
+
+  it('counts the students on 100% among those ranked', () => {
+    const ranked = {
+      classes: ['Year 3'],
+      rankedCount: 2,
+      perfectCount: 1,
+    }
+    renderReport({
+      ranked: [
+        {
+          ...ranked,
+          studentId: 's3',
+          firstName: 'Ann',
+          lastName: 'Able',
+          possible: 4,
+          attended: 4,
+          topRank: 1,
+          bottomRank: 2,
+        },
+        {
+          ...ranked,
+          studentId: 's1',
+          firstName: 'Dave',
+          lastName: 'Pupil',
+          possible: 3,
+          attended: 2,
+          topRank: 2,
+          bottomRank: 1,
+        },
+      ],
+    })
+    const school = screen.getByRole('region', { name: 'Whole school' })
+    const tile = within(school).getByText('100% attendance').parentElement!
+    expect(tile.textContent).toBe('100% attendance1 / 250% of ranked students')
+    expect(
+      within(school).getByText(/1 student has 100% attendance/),
+    ).toBeTruthy()
+  })
+
+  it('shows no 100% count when no student was ranked', () => {
+    renderReport()
+    const school = screen.getByRole('region', { name: 'Whole school' })
+    const tile = within(school).getByText('100% attendance').parentElement!
+    expect(tile.textContent).toBe('100% attendancen/aNo students ranked')
   })
 
   it('shows a Saturday-only class without a Wednesday column', () => {

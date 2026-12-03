@@ -126,6 +126,36 @@ function RegisterTile({
   )
 }
 
+/** Students on 100%, out of those ranked in the top and bottom 10. */
+function PerfectTile({
+  perfect,
+  ranked,
+}: {
+  perfect: number
+  ranked: number
+}): ReactElement {
+  return (
+    <div className={styles.tile}>
+      <div className={styles.tileLabel}>100% attendance</div>
+      <div className={styles.tileValue}>
+        {ranked === 0 ? (
+          <span className={styles.muted}>n/a</span>
+        ) : (
+          <>
+            {num(perfect)}
+            <span className={styles.of}> / {num(ranked)}</span>
+          </>
+        )}
+      </div>
+      <div className={styles.tileSub}>
+        {ranked === 0
+          ? 'No students ranked'
+          : `${percent(perfect, ranked, 1)}% of ranked students`}
+      </div>
+    </div>
+  )
+}
+
 /** `9/11 (−2)`, or a dash when none were due. */
 function RegisterCount({
   taken,
@@ -354,6 +384,10 @@ function SchoolSheet({
           taken={school.registersTaken}
           expected={school.registersExpected}
           sub={`${percent(school.registersTaken, school.registersExpected, 1) ?? '—'}%`}
+        />
+        <PerfectTile
+          perfect={school.perfectCount}
+          ranked={school.rankedCount}
         />
       </div>
 
