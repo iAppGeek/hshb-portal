@@ -53,6 +53,25 @@ describe('EmailDropdown', () => {
     })
   })
 
+  it('pins the open menu below the button instead of auto-placing it', async () => {
+    render(
+      <EmailDropdown
+        groups={[{ emails: ['a@x.com'], mailtoHref: 'mailto:?bcc=a' }]}
+        buttonLabel="Email class"
+        triggerClassName="text-sm"
+      />,
+    )
+
+    const button = screen.getByRole('button', { name: /email class/i })
+    fireEvent.click(button)
+    const menu = await screen.findByRole('menu')
+
+    // Not portalled or auto-placed (that flipped it above the button on iOS).
+    expect(menu).not.toHaveAttribute('data-anchor')
+    expect(button.parentElement).toContainElement(menu)
+    expect(menu).toHaveClass('absolute', 'top-full', 'right-0')
+  })
+
   it('renders mailto link when href is set for a single group', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     const href = 'mailto:?bcc=test%40x.com'

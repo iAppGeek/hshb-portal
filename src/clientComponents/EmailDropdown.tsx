@@ -40,6 +40,11 @@ const itemClass =
 const headingClass =
   'px-3 py-1.5 text-xs font-medium tracking-wide text-gray-500 uppercase'
 
+const menuAlignClass = {
+  'bottom start': 'left-0 origin-top-left',
+  'bottom end': 'right-0 origin-top-right',
+} as const
+
 function GroupSection({
   group,
   mailtoUnavailableReason,
@@ -129,11 +134,16 @@ export default function EmailDropdown({
         <ChevronDownIcon className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
       </MenuButton>
 
+      {/* Pinned below the button with CSS rather than Headless UI's `anchor`:
+          on iOS Safari its auto-placement flipped the menu above the button
+          and squashed it to an empty strip. */}
       <MenuItems
         transition
-        anchor={menuAnchor}
         modal={false}
-        className="z-100 min-w-[16rem] origin-top rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 transition duration-100 ease-out [--anchor-gap:4px] data-closed:scale-95 data-closed:opacity-0"
+        className={clsx(
+          'absolute top-full z-100 mt-1 min-w-[16rem] rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 transition duration-100 ease-out data-closed:scale-95 data-closed:opacity-0',
+          menuAlignClass[menuAnchor],
+        )}
       >
         {groups.map((group, i) => (
           <div key={group.label ?? i}>
