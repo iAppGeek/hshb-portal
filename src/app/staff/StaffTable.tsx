@@ -8,6 +8,7 @@ import type { GridColumn, StackedRowSpec } from '@/lib/grid/columns'
 import { rowLink } from '@/lib/grid/styles'
 import { canSeeAllData } from '@/lib/permissions'
 import { roleLabels } from '@/lib/roleLabels'
+import { employmentNote } from '@/lib/staffLeavers'
 import type { StaffRole } from '@/types/next-auth'
 
 export type StaffMember = Awaited<
@@ -21,6 +22,8 @@ type Props = {
   canEdit: boolean
   canSeeContact: boolean
   role: StaffRole
+  /** Today in the school's timezone: tells a leaver from someone serving notice. */
+  today: string
 }
 
 function classesOf(member: StaffMember): StaffClass[] {
@@ -44,9 +47,13 @@ export default function StaffTable({
   canEdit,
   canSeeContact,
   role,
+  today,
 }: Props): ReactElement {
   const showDisabled = canEdit === false && canSeeAllData(role)
   const showActions = canEdit || canSeeAllData(role)
+  // "Starts …", "Leaving …" or "Left …" for anyone not simply current.
+  const notes = new Map(staff.map((m) => [m.id, employmentNote(m, today)]))
+  const anyNotes = [...notes.values()].some((note) => note !== null)
 
   const editAction = (member: StaffMember): ReactElement => (
     <PermissionedLink
@@ -122,6 +129,16 @@ export default function StaffTable({
       : []),
     { id: 'class', header: 'Class', cell: (m) => classesText(m) },
     { id: 'room', header: 'Room', cell: (m) => roomText(m) },
+    ...(anyNotes
+      ? [
+          {
+            id: 'employment',
+            header: 'Employment',
+            className: 'whitespace-nowrap',
+            cell: (m: StaffMember) => notes.get(m.id) ?? '—',
+          },
+        ]
+      : []),
     ...(showActions
       ? [{ id: 'actions', header: 'Actions', cell: editAction }]
       : []),
@@ -138,6 +155,7 @@ export default function StaffTable({
       </a>,
       classesText(m),
       roomText(m),
+      ...(notes.get(m.id) ? [notes.get(m.id)] : []),
       ...(canSeeContact
         ? [
             m.contact_number ? (

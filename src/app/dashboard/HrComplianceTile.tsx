@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ShieldCheckIcon } from '@heroicons/react/24/outline'
 
 import StatusBadge from '@/components/StatusBadge'
+import { getLeaversPastRetention } from '@/db'
 import { STATUS_LABELS } from '@/lib/hrStatus'
 
 import { loadHrCompliance } from '../hr/_lib/loadHrCompliance'
@@ -15,8 +16,12 @@ export default async function HrComplianceTile({
 }: {
   today: string
 }): Promise<React.ReactElement> {
-  const { summary } = await loadHrCompliance(today)
+  const [{ summary }, leaversPastRetention] = await Promise.all([
+    loadHrCompliance(today),
+    getLeaversPastRetention(today),
+  ])
   const { overall, pendingActions } = summary
+  const pastRetention = leaversPastRetention.length
   return (
     <Link
       href="/hr"
@@ -38,6 +43,13 @@ export default async function HrComplianceTile({
             ? 'No pending actions'
             : `${pendingActions} pending ${pendingActions === 1 ? 'action' : 'actions'}`}
         </p>
+        {pastRetention > 0 && (
+          <p className="text-sm font-medium text-amber-700">
+            {pastRetention === 1
+              ? "1 leaver's record past its retention period"
+              : `${pastRetention} leavers' records past their retention period`}
+          </p>
+        )}
       </div>
     </Link>
   )

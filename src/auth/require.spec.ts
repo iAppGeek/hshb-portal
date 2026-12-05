@@ -4,8 +4,10 @@ import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
 
 import { getActor, requireSession, requireRole } from './require'
+import { getEntitledStaff } from './staffAccess'
 
 vi.mock('@/auth', () => ({ auth: vi.fn() }))
+vi.mock('./staffAccess', () => ({ getEntitledStaff: vi.fn() }))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   redirect: vi.fn((path: string) => {
@@ -74,6 +76,50 @@ describe('getActor', () => {
     await getActor()
 
     expect(mockRedirect).not.toHaveBeenCalled()
+  })
+})
+
+describe('getActor with verifyStaff', () => {
+  beforeEach(() => {
+    mockAuth.mockResolvedValue(
+      session({
+        staffId: 'staff-1',
+        role: 'teacher',
+        name: 'Tom',
+        email: 'tom@example.com',
+      }) as never,
+    )
+  })
+
+  it('returns the actor when they may use the portal today', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue({ role: 'teacher' } as never)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toEqual({
+      staffId: 'staff-1',
+      role: 'teacher',
+      name: 'Tom',
+      email: 'tom@example.com',
+    })
+    expect(getEntitledStaff).toHaveBeenCalledWith({ id: 'staff-1' })
+  })
+
+  it('takes the role from the staff record, not the older session', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue({ role: 'admin' } as never)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toMatchObject({
+      role: 'admin',
+    })
+  })
+
+  it('returns null for someone no longer entitled, or whose record is gone', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue(null)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toBeNull()
+  })
+
+  it('does not read the staff record without verifyStaff', async () => {
+    await getActor()
+    expect(getEntitledStaff).not.toHaveBeenCalled()
   })
 })
 

@@ -16,6 +16,11 @@ vi.mock('next/navigation', async (importOriginal) => ({
 vi.mock('./_components/StaffPayrollList', () => ({
   default: () => <div data-testid="staff-payroll-list" />,
 }))
+vi.mock('./_components/LeaversList', () => ({
+  default: ({ today }: { today: string }) => (
+    <div data-testid="leavers-list" data-today={today} />
+  ),
+}))
 
 function mockRole(role: string | null): void {
   vi.mocked(auth).mockResolvedValue(
@@ -49,5 +54,19 @@ describe('HrPage', () => {
 
     expect(screen.getByRole('heading', { name: 'HR' })).toBeTruthy()
     expect(screen.getByTestId('staff-payroll-list')).toBeTruthy()
+  })
+
+  it("lists leavers after current staff, as of today's date", async () => {
+    mockRole('admin')
+    const { container } = render(await HrPage())
+
+    const list = screen.getByTestId('staff-payroll-list')
+    const leavers = screen.getByTestId('leavers-list')
+    expect(leavers.dataset.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    // Leavers come last on the page, after the current staff.
+    expect(
+      list.compareDocumentPosition(leavers) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 })

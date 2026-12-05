@@ -64,6 +64,51 @@ describe('ClassForm', () => {
     ).toBeTruthy()
   })
 
+  it('keeps a current teacher selected, with no note', () => {
+    render(
+      <ClassForm
+        teachers={teachers}
+        students={[]}
+        years={years}
+        classData={classData}
+        action={vi.fn()}
+        submitLabel="Save changes"
+      />,
+    )
+
+    expect((screen.getByLabelText(/Teacher/) as HTMLSelectElement).value).toBe(
+      't1',
+    )
+    expect(screen.queryByText(/no longer on the staff/)).toBeNull()
+  })
+
+  it('asks for a new teacher when the assigned one has left', () => {
+    render(
+      <ClassForm
+        teachers={teachers}
+        students={[]}
+        years={years}
+        classData={{
+          ...classData,
+          teacher_id: 'gone',
+          teacher: { first_name: 'Sarah', last_name: 'Left' },
+        }}
+        action={vi.fn()}
+        submitLabel="Save changes"
+      />,
+    )
+
+    const select = screen.getByLabelText(/Teacher/) as HTMLSelectElement
+    // Nothing chosen, so the required field stops the save until one is.
+    expect(select.value).toBe('')
+    expect(select).toBeRequired()
+    expect(
+      screen.getByText(
+        'Sarah Left is no longer on the staff. Choose a current teacher to save this class.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('has no Active checkbox — deactivation only happens via migration', () => {
     const { container } = render(
       <ClassForm

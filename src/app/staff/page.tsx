@@ -1,10 +1,12 @@
 import { type Metadata } from 'next'
+import Link from 'next/link'
 
 import { requireSession } from '@/auth/require'
 import EmailDropdown from '@/clientComponents/EmailDropdown'
 import PermissionedLink from '@/components/PermissionedLink'
 import { getAllStaffWithClasses } from '@/db'
 import { compareClasses, sortClasses, type SortableClass } from '@/lib/classes'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { mailtoWithBcc, staffEmailsForMailto } from '@/lib/mailto'
 import {
   canEditStaff,
@@ -13,6 +15,7 @@ import {
   canSeeAllData,
   TEACHING_ROLES,
 } from '@/lib/permissions'
+import { hasLeft } from '@/lib/staffLeavers'
 import type { StaffRole } from '@/types/next-auth'
 
 import EmptyState from '../_components/EmptyState'
@@ -22,15 +25,22 @@ import StaffTable from './StaffTable'
 
 export const metadata: Metadata = { title: 'Staff' }
 
-export default async function StaffPage() {
+export default async function StaffPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ leavers?: string }>
+}): Promise<React.ReactElement> {
   const actor = await requireSession()
+  const { leavers } = await searchParams
+  const showLeavers = leavers === '1'
 
   const role = actor.role
   const canEdit = canEditStaff(role)
   const canCreate = canCreateStaff(role)
   const canSeeContact = canSeeStaffContact(role)
 
-  const staffRaw = await getAllStaffWithClasses()
+  const today = todayInSchoolTz()
+  const staffRaw = await getAllStaffWithClasses(today, showLeavers)
 
   const firstClass = (
     member: (typeof staffRaw)[number],
@@ -40,11 +50,14 @@ export default async function StaffPage() {
     compareClasses(firstClass(a), firstClass(b)),
   )
 
-  const teachingMembers = staff.filter((m) =>
+  // Leavers are listed with "Show leavers" but never emailed. Someone serving
+  // notice still is.
+  const currentStaff = staff.filter((m) => !hasLeft(m.left_on, today))
+  const teachingMembers = currentStaff.filter((m) =>
     TEACHING_ROLES.includes(m.role as StaffRole),
   )
   const teacherBccEmails = staffEmailsForMailto(teachingMembers, canSeeContact)
-  const allStaffBccEmails = staffEmailsForMailto(staff, canSeeContact)
+  const allStaffBccEmails = staffEmailsForMailto(currentStaff, canSeeContact)
   const teacherMailtoHref = mailtoWithBcc(teacherBccEmails, {
     subject: 'Teachers & headteachers',
   })
@@ -94,6 +107,15 @@ export default async function StaffPage() {
         }
       />
 
+      <div className="mb-4">
+        <Link
+          href={showLeavers ? '/staff' : '/staff?leavers=1'}
+          className="text-sm font-medium text-blue-600 hover:text-blue-800"
+        >
+          {showLeavers ? 'Hide leavers' : 'Show leavers'}
+        </Link>
+      </div>
+
       {staff.length === 0 ? (
         <EmptyState message="No staff found." />
       ) : (
@@ -102,6 +124,7 @@ export default async function StaffPage() {
           canEdit={canEdit}
           canSeeContact={canSeeContact}
           role={role}
+          today={today}
         />
       )}
     </>

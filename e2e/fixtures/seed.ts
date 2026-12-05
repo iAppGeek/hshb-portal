@@ -38,6 +38,20 @@ export async function insertRow(
   return id
 }
 
+/**
+ * Inserts a staff member with one open employment period (from 2020-09-01
+ * unless `startedOn` says otherwise) and returns their id. A member needs a
+ * period to show on sign-in sheets and reports.
+ */
+export async function insertStaff(
+  row: Record<string, unknown>,
+  startedOn = '2020-09-01',
+): Promise<string> {
+  const id = await insertRow('staff', row)
+  await insertRow('staff_employments', { staff_id: id, started_on: startedOn })
+  return id
+}
+
 /** Inserts `rows` (all with the same columns) and returns their ids in order. */
 export async function insertRows(
   table: string,

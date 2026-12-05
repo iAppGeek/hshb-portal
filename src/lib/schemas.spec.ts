@@ -33,6 +33,9 @@ import {
   updateLessonPlanSchema,
   staffAttendanceSchema,
   staffSchema,
+  createStaffSchema,
+  staffEmploymentSchema,
+  staffReturnSchema,
   createStudentSchema,
   updateStudentSchema,
   guardianSchema,
@@ -638,6 +641,37 @@ describe('staffSchema', () => {
     expect(result.personal_email).toBeNull()
   })
 
+  it('requires a start date for a new member only', () => {
+    const fields = {
+      title: 'Ms',
+      first_name: 'Jane',
+      last_name: 'Smith',
+      email: 'jane@school.com',
+      role: 'teacher',
+      display_name: '',
+      contact_number: '',
+      personal_email: '',
+    }
+    expect(staffSchema.safeParse(fields).success).toBe(true)
+    expect(
+      createStaffSchema.parse({ ...fields, started_on: '2026-09-01' })
+        .started_on,
+    ).toBe('2026-09-01')
+    expect(
+      createStaffSchema.safeParse({
+        title: 'Ms',
+        first_name: 'Jane',
+        last_name: 'Smith',
+        email: 'jane@school.com',
+        role: 'teacher',
+        display_name: '',
+        contact_number: '',
+        personal_email: '',
+        started_on: '',
+      }).success,
+    ).toBe(false)
+  })
+
   it('requires a title', () => {
     expect(() =>
       staffSchema.parse({
@@ -666,6 +700,42 @@ describe('staffSchema', () => {
         personal_email: '',
       }),
     ).toThrow()
+  })
+})
+
+describe('staffEmploymentSchema', () => {
+  it('takes a start date and an optional last working day', () => {
+    expect(
+      staffEmploymentSchema.parse({
+        started_on: '2026-09-01',
+        left_on: '2027-07-20',
+      }),
+    ).toEqual({ started_on: '2026-09-01', left_on: '2027-07-20' })
+    expect(
+      staffEmploymentSchema.parse({ started_on: '2026-09-01', left_on: '' })
+        .left_on,
+    ).toBeNull()
+  })
+
+  it('rejects a missing start date or a malformed leaving date', () => {
+    expect(
+      staffEmploymentSchema.safeParse({ started_on: '', left_on: '' }).success,
+    ).toBe(false)
+    expect(
+      staffEmploymentSchema.safeParse({
+        started_on: '2026-09-01',
+        left_on: '20/07/2027',
+      }).success,
+    ).toBe(false)
+  })
+})
+
+describe('staffReturnSchema', () => {
+  it('requires the return date', () => {
+    expect(staffReturnSchema.parse({ started_on: '2027-01-04' })).toEqual({
+      started_on: '2027-01-04',
+    })
+    expect(staffReturnSchema.safeParse({ started_on: '' }).success).toBe(false)
   })
 })
 

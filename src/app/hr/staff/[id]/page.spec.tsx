@@ -57,6 +57,7 @@ beforeEach(() => {
     title: 'Dr',
     first_name: 'Ann',
     last_name: 'Lee',
+    left_on: null,
   } as never)
   vi.mocked(getAllStaff).mockResolvedValue([
     { id: 'a1', first_name: 'Ada', last_name: 'Admin' },
@@ -144,5 +145,57 @@ describe('StaffPayrollPage', () => {
     expect(screen.getByTestId('form').textContent).toBe(
       'has-record|Ada Admin|-|function',
     )
+  })
+
+  it('says when a leaver left and how long the record is kept, with no compliance status', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 's1',
+      title: 'Dr',
+      first_name: 'Ann',
+      last_name: 'Lee',
+      left_on: '2024-02-29',
+    } as never)
+    vi.mocked(getStaffPayrollByStaffId).mockResolvedValue({
+      id: 'p1',
+      job_role: 'teacher',
+      id_verified: false,
+      dbs_verified: false,
+    } as never)
+
+    render(await StaffPayrollPage({ params }))
+
+    expect(screen.getByTestId('hr-leaver-notice')).toHaveTextContent(
+      'Left on 29/02/2024. This record is kept until 01/03/2030.',
+    )
+    expect(screen.queryByRole('region', { name: 'HR status' })).toBeNull()
+    expect(screen.getByTestId('form').textContent).toBe(
+      'has-record|-|-|function',
+    )
+  })
+
+  it('keeps showing compliance for someone serving notice', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 's1',
+      title: 'Dr',
+      first_name: 'Ann',
+      last_name: 'Lee',
+      left_on: '2999-07-20',
+    } as never)
+    vi.mocked(getStaffPayrollByStaffId).mockResolvedValue({
+      id: 'p1',
+      job_role: 'admin_assistant',
+      payment_funding: 'volunteer',
+      address_line_1: '1 High Street',
+      id_verified: false,
+      right_to_work_checked: false,
+      dbs_verified: false,
+      first_aid_certified: false,
+      fire_warden_certified: false,
+    } as never)
+
+    render(await StaffPayrollPage({ params }))
+
+    expect(screen.queryByTestId('hr-leaver-notice')).toBeNull()
+    expect(screen.getByRole('region', { name: 'HR status' })).toBeTruthy()
   })
 })

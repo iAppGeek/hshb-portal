@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 
 import { NOTIFICATION_ROLES } from '@/lib/permissions'
 
@@ -12,6 +12,7 @@ import {
   type NewPushSubscription,
   type PushSubscription,
 } from './schema'
+import { employedBetween } from './staff'
 
 export type PushSubscriptionRow = PushSubscription
 
@@ -51,8 +52,13 @@ export async function pushSubscriptionExists(
   return rows.length > 0
 }
 
-/** Subscriptions of the staff who get admin notifications. */
-export async function getAdminSubscriptions(): Promise<PushSubscriptionRow[]> {
+/**
+ * Subscriptions of the staff who get admin notifications and may use the
+ * portal `today` (employed on it, as sign-in requires).
+ */
+export async function getAdminSubscriptions(
+  today: string,
+): Promise<PushSubscriptionRow[]> {
   return db
     .select({
       id: pushSubscriptions.id,
@@ -64,5 +70,10 @@ export async function getAdminSubscriptions(): Promise<PushSubscriptionRow[]> {
     })
     .from(pushSubscriptions)
     .innerJoin(staff, eq(staff.id, pushSubscriptions.staffId))
-    .where(inArray(staff.role, NOTIFICATION_ROLES))
+    .where(
+      and(
+        inArray(staff.role, NOTIFICATION_ROLES),
+        employedBetween(today, today),
+      ),
+    )
 }

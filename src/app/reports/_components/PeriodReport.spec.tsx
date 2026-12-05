@@ -17,6 +17,7 @@ const staffDaysWorked: StaffDaysWorkedRow[] = [
     name: 'Jane Smith',
     role: 'teacher',
     daysWorked: 6,
+    possibleDays: 8,
     dates: [
       '2026-03-04',
       '2026-03-07',
@@ -30,6 +31,7 @@ const staffDaysWorked: StaffDaysWorkedRow[] = [
     name: 'Ali Hassan',
     role: 'headteacher',
     daysWorked: 7,
+    possibleDays: 8,
     dates: [
       '2026-03-04',
       '2026-03-07',
@@ -119,6 +121,25 @@ describe('PeriodReport', () => {
     render(<PeriodReport {...defaultProps} />)
     expect(screen.getByText('6/8')).toBeTruthy()
     expect(screen.getByText('7/8')).toBeTruthy()
+  })
+
+  it("counts each person out of the school days they were employed for, not the whole period's", () => {
+    render(
+      <PeriodReport
+        {...defaultProps}
+        staffDaysWorked={[
+          {
+            name: 'Nina New',
+            role: 'teacher',
+            daysWorked: 3,
+            possibleDays: 3,
+            dates: ['2026-03-18', '2026-03-21', '2026-03-25'],
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText('3/3')).toBeTruthy()
+    expect(screen.getByText('(100%)')).toBeTruthy()
   })
 
   it('shows inline comma-separated sign-in dates with day abbreviations', () => {

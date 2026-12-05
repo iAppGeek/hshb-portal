@@ -4,6 +4,7 @@ import {
   createRegistrationSubmission,
   deleteRegistrationSubmissionsByChildLastName,
   insertRow,
+  insertStaff,
   insertRows,
   SEED_IDS,
   sql,
@@ -45,7 +46,7 @@ function futureAcademicYear(suffix: string): {
 // the seed teachers' own class lists in other parallel tests. Copied from
 // e2e/tests/classes/edit-class.e2e.ts.
 async function createTeacher(lastName: string, email: string): Promise<string> {
-  return insertRow('staff', {
+  return insertStaff({
     first_name: 'E2E',
     last_name: lastName,
     email,

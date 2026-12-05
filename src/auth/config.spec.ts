@@ -22,11 +22,16 @@ vi.mock('next-auth/providers/credentials', () => ({
   default: vi.fn(() => ({ id: 'test-credentials' })),
 }))
 
-vi.mock('@/db', () => ({
-  getStaffByEmail: vi.fn(),
+vi.mock('./staffAccess', () => ({
+  getEntitledStaff: vi.fn(),
 }))
 
-import { getStaffByEmail } from '@/db'
+import { getEntitledStaff } from './staffAccess'
+
+/** A record getEntitledStaff returns for someone who may use the portal. */
+function entitled(role = 'teacher'): unknown {
+  return { id: 'staff-2', email: 'staff@school.com', role }
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -45,6 +50,9 @@ describe('NextAuth config', () => {
   })
 })
 
+// Who counts as entitled (employed today: not a leaver, not away, not before
+// their first day) is getEntitledStaff's rule, tested against the database in
+// src/db/staff.int.spec.ts. These tests check the callbacks apply it.
 describe('signIn callback', () => {
   beforeEach(async () => {
     await import('./config')
@@ -53,21 +61,22 @@ describe('signIn callback', () => {
   it('returns false when user has no email', async () => {
     const result = await capturedConfig.callbacks.signIn({ user: {} })
     expect(result).toBe(false)
+    expect(getEntitledStaff).not.toHaveBeenCalled()
   })
 
-  it('returns true when user email exists in staff table', async () => {
-    vi.mocked(getStaffByEmail).mockResolvedValue({
-      id: 'staff-1',
-      role: 'teacher',
-    } as any)
+  it('lets in someone entitled to use the portal today', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue(entitled() as never)
     const result = await capturedConfig.callbacks.signIn({
       user: { email: 'teacher@school.com' },
     })
     expect(result).toBe(true)
+    expect(getEntitledStaff).toHaveBeenCalledWith({
+      email: 'teacher@school.com',
+    })
   })
 
-  it('returns false when user email is not in staff table', async () => {
-    vi.mocked(getStaffByEmail).mockResolvedValue(null)
+  it('refuses anyone else: unknown, a leaver, away or not started yet', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue(null)
     const result = await capturedConfig.callbacks.signIn({
       user: { email: 'unknown@gmail.com' },
     })
@@ -81,23 +90,97 @@ describe('jwt callback', () => {
   })
 
   it('attaches role and staffId to token on first sign-in', async () => {
-    vi.mocked(getStaffByEmail).mockResolvedValue({
-      id: 'staff-1',
-      role: 'admin',
-    } as any)
+    vi.mocked(getEntitledStaff).mockResolvedValue(entitled('admin') as never)
     const result = await capturedConfig.callbacks.jwt({
       token: {},
       user: { email: 'admin@school.com' },
     })
+    expect(getEntitledStaff).toHaveBeenCalledWith({ email: 'admin@school.com' })
     expect(result.role).toBe('admin')
-    expect(result.staffId).toBe('staff-1')
+    expect(result.staffId).toBe('staff-2')
+    expect(result.staffCheckedAt).toEqual(expect.any(Number))
   })
 
-  it('returns token unchanged on subsequent calls (no user)', async () => {
-    const token = { role: 'teacher', staffId: 'staff-2' }
+  it('returns the token unchanged within the recheck interval', async () => {
+    const token = {
+      role: 'teacher',
+      staffId: 'staff-2',
+      staffCheckedAt: Date.now() - 1000,
+    }
     const result = await capturedConfig.callbacks.jwt({ token })
     expect(result).toEqual(token)
-    expect(getStaffByEmail).not.toHaveBeenCalled()
+    expect(getEntitledStaff).not.toHaveBeenCalled()
+  })
+
+  it('returns a token without a staff id unchanged', async () => {
+    const token = { email: 'nobody@school.com' }
+    const result = await capturedConfig.callbacks.jwt({ token })
+    expect(result).toEqual(token)
+    expect(getEntitledStaff).not.toHaveBeenCalled()
+  })
+
+  it('rechecks entitlement once the interval has passed and picks up a role change', async () => {
+    const { STAFF_RECHECK_MS } = await import('./config')
+    vi.mocked(getEntitledStaff).mockResolvedValue(entitled('admin') as never)
+    const before = Date.now()
+    const result = await capturedConfig.callbacks.jwt({
+      token: {
+        role: 'teacher',
+        staffId: 'staff-2',
+        staffCheckedAt: before - STAFF_RECHECK_MS - 1,
+      },
+    })
+    expect(getEntitledStaff).toHaveBeenCalledWith({ id: 'staff-2' })
+    expect(result.role).toBe('admin')
+    expect(result.staffCheckedAt).toBeGreaterThanOrEqual(before)
+  })
+
+  it('rechecks a token from before the recheck was added', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue(entitled() as never)
+    await capturedConfig.callbacks.jwt({
+      token: { role: 'teacher', staffId: 'staff-2' },
+    })
+    expect(getEntitledStaff).toHaveBeenCalledWith({ id: 'staff-2' })
+  })
+
+  it('ends the session of someone no longer entitled, or whose record is gone', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue(null)
+    const result = await capturedConfig.callbacks.jwt({
+      token: { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 },
+    })
+    expect(result).toBeNull()
+  })
+
+  it('keeps the session, unchanged, when the recheck lookup fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getEntitledStaff).mockRejectedValue(
+      new Error('connection refused'),
+    )
+    const token = { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 }
+
+    const result = await capturedConfig.callbacks.jwt({ token: { ...token } })
+
+    expect(result).toEqual(token)
+    expect(error).toHaveBeenCalledWith(
+      '[auth.staff-recheck]',
+      expect.objectContaining({ message: 'connection refused' }),
+    )
+    error.mockRestore()
+  })
+
+  it('retries the recheck on the next request after a failed lookup', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getEntitledStaff)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(null)
+    const token = { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 }
+
+    const first = await capturedConfig.callbacks.jwt({ token })
+    const second = await capturedConfig.callbacks.jwt({ token: first })
+
+    expect(first).not.toBeNull()
+    expect(second).toBeNull()
+    vi.mocked(console.error).mockRestore()
   })
 })
 

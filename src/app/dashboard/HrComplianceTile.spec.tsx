@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
+import { getLeaversPastRetention, type Leaver } from '@/db'
 import { complianceSummary } from '@/lib/hrStatus'
 
 import { loadHrCompliance } from '../hr/_lib/loadHrCompliance'
@@ -8,6 +9,22 @@ import { loadHrCompliance } from '../hr/_lib/loadHrCompliance'
 import HrComplianceTile from './HrComplianceTile'
 
 vi.mock('../hr/_lib/loadHrCompliance', () => ({ loadHrCompliance: vi.fn() }))
+vi.mock('@/db', () => ({ getLeaversPastRetention: vi.fn() }))
+
+beforeEach(() => {
+  vi.mocked(getLeaversPastRetention).mockResolvedValue([])
+})
+
+function leaver(id: string): Leaver {
+  return {
+    id,
+    role: 'teacher',
+    title: 'Ms',
+    first_name: 'Lena',
+    last_name: 'Leaver',
+    left_on: '2020-07-17',
+  }
+}
 
 const YEAR = { start_date: '2026-09-01', end_date: '2027-08-31' }
 
@@ -76,5 +93,53 @@ describe('HrComplianceTile', () => {
     render(await HrComplianceTile({ today: '2026-11-26' }))
 
     expect(screen.getByText('1 pending action')).toBeInTheDocument()
+  })
+
+  it('says nothing about leavers when none are past retention', async () => {
+    vi.mocked(loadHrCompliance).mockResolvedValue({
+      staff: [],
+      year: YEAR,
+      summary: complianceSummary([okRecord()], YEAR, '2026-11-26'),
+    })
+
+    render(await HrComplianceTile({ today: '2026-11-26' }))
+
+    expect(getLeaversPastRetention).toHaveBeenCalledWith('2026-11-26')
+    expect(
+      screen.queryByText(/past (its|their) retention period/),
+    ).not.toBeInTheDocument()
+  })
+
+  it('counts leavers whose records are past their retention period', async () => {
+    vi.mocked(loadHrCompliance).mockResolvedValue({
+      staff: [],
+      year: YEAR,
+      summary: complianceSummary([okRecord()], YEAR, '2026-11-26'),
+    })
+    vi.mocked(getLeaversPastRetention).mockResolvedValue([
+      leaver('a'),
+      leaver('b'),
+    ])
+
+    render(await HrComplianceTile({ today: '2026-11-26' }))
+
+    expect(
+      screen.getByText("2 leavers' records past their retention period"),
+    ).toBeInTheDocument()
+  })
+
+  it('uses the singular for one leaver past retention', async () => {
+    vi.mocked(loadHrCompliance).mockResolvedValue({
+      staff: [],
+      year: YEAR,
+      summary: complianceSummary([okRecord()], YEAR, '2026-11-26'),
+    })
+    vi.mocked(getLeaversPastRetention).mockResolvedValue([leaver('a')])
+
+    render(await HrComplianceTile({ today: '2026-11-26' }))
+
+    expect(
+      screen.getByText("1 leaver's record past its retention period"),
+    ).toBeInTheDocument()
   })
 })

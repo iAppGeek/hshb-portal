@@ -7,6 +7,7 @@ import {
   getAdminSubscriptions,
   type PushSubscriptionRow,
 } from '@/db'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { logError } from '@/lib/log'
 import { sendPushNotification } from '@/lib/push'
 
@@ -49,7 +50,7 @@ async function sendToAdmins(
   excludeStaffId: string | undefined,
 ): Promise<void> {
   try {
-    const subs = await getAdminSubscriptions()
+    const subs = await getAdminSubscriptions(todayInSchoolTz())
     const recipients = excludeStaffId
       ? subs.filter((sub) => sub.staffId !== excludeStaffId)
       : subs

@@ -28,6 +28,7 @@ const mockStaff: StaffMember[] = [
     email: 'jane@school.com',
     contact_number: '07700 900001',
     personal_email: 'jane@gmail.com',
+    left_on: null,
     classes: [{ id: 'class-1', name: 'Year 3A', room_number: 'R12' }],
   },
   {
@@ -40,6 +41,7 @@ const mockStaff: StaffMember[] = [
     email: 'bob@school.com',
     contact_number: null,
     personal_email: null,
+    left_on: null,
     classes: [],
   },
 ] as unknown as StaffMember[]
@@ -52,6 +54,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     // Stacked title merges title + first + last name into one string, so
@@ -70,6 +73,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.getByText('Teacher')).toBeTruthy()
@@ -83,6 +87,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.getAllByText('—').length).toBeGreaterThan(0)
@@ -97,6 +102,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryByText('Contact')).toBeNull()
@@ -111,6 +117,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={true}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.getByText('Contact')).toBeTruthy()
@@ -125,6 +132,7 @@ describe('StaffTable', () => {
         canEdit={true}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     const editLinks = screen.getAllByRole('link', { name: 'Edit' })
@@ -140,6 +148,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
@@ -153,6 +162,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="teacher"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryByText('Edit')).toBeNull()
@@ -166,8 +176,70 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryAllByRole('row')).toHaveLength(1) // header row only
+  })
+
+  it('has no Employment column when everyone listed is simply current', () => {
+    render(
+      <StaffTable
+        staff={mockStaff}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+        today="2026-11-30"
+      />,
+    )
+    expect(
+      screen.queryByRole('columnheader', { name: 'Employment' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows a leaver's last working day", () => {
+    render(
+      <StaffTable
+        staff={[mockStaff[0], { ...mockStaff[1], left_on: '2026-11-20' }]}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+        today="2026-11-30"
+      />,
+    )
+    expect(
+      screen.getByRole('columnheader', { name: 'Employment' }),
+    ).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('Left 20/11/2026')
+  })
+
+  it('shows a leaving date still to come as leaving, not left', () => {
+    render(
+      <StaffTable
+        staff={[mockStaff[0], { ...mockStaff[1], left_on: '2027-07-20' }]}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+        today="2026-11-30"
+      />,
+    )
+    expect(document.body).toHaveTextContent('Leaving 20/07/2027')
+    expect(document.body).not.toHaveTextContent('Left 20/07/2027')
+  })
+
+  it('shows a start date still to come as starts', () => {
+    render(
+      <StaffTable
+        staff={[mockStaff[0], { ...mockStaff[1], started_on: '2027-01-04' }]}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+        today="2026-11-30"
+      />,
+    )
+    expect(
+      screen.getByRole('columnheader', { name: 'Employment' }),
+    ).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('Starts 04/01/2027')
   })
 })

@@ -5,9 +5,9 @@ import DatePicker from '@/components/DatePicker'
 import PrintPageSetup from '@/components/grid/PrintPageSetup'
 import {
   getAllClasses,
-  getAllStaff,
   getStaffAttendanceByDate,
   getStaffAttendanceForToday,
+  getStaffWorkingBetween,
 } from '@/db'
 import {
   defaultSignInTimeFor,
@@ -84,7 +84,7 @@ export default async function StaffAttendancePage({
   const defaultTime = isToday ? currentTime : defaultSignInTimeFor(selectedDate)
 
   const [allStaff, attendanceRecords, classes] = await Promise.all([
-    getAllStaff(),
+    getStaffWorkingBetween(selectedDate, selectedDate),
     getStaffAttendanceByDate(selectedDate),
     getAllClasses(),
   ])

@@ -13,7 +13,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 }))
 
 vi.mock('@/db', () => ({
-  getAllStaff: vi.fn(),
+  getStaffWorkingBetween: vi.fn(),
   getStaffAttendedCount: vi.fn(),
   getStaffAttendanceByDateRange: vi.fn(),
   getAttendanceByDateRange: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock('./_components/PeriodReport', () => ({
 
 import { auth } from '@/auth'
 import {
-  getAllStaff,
+  getStaffWorkingBetween,
   getStaffAttendedCount,
   getStaffAttendanceByDateRange,
   getAttendanceByDateRange,
@@ -107,7 +107,7 @@ beforeEach(() => {
     user: { role: 'admin', staffId: 'staff-1' },
   } as any)
   // Day mode defaults
-  vi.mocked(getAllStaff).mockResolvedValue([])
+  vi.mocked(getStaffWorkingBetween).mockResolvedValue([])
   vi.mocked(getStaffAttendedCount).mockResolvedValue(0)
   vi.mocked(getAttendanceByDateRange).mockResolvedValue([])
   vi.mocked(getRegistersByDateRange).mockResolvedValue([])
@@ -186,6 +186,11 @@ describe('ReportsPage', () => {
       '2024-01-15',
     )
     expect(getStaffAttendedCount).toHaveBeenCalledWith('2024-01-15')
+    // Only staff working that day: not yet started or already left is out.
+    expect(getStaffWorkingBetween).toHaveBeenCalledWith(
+      '2024-01-15',
+      '2024-01-15',
+    )
     expect(getWorstAttenders).not.toHaveBeenCalled()
   })
 
@@ -232,6 +237,11 @@ describe('ReportsPage', () => {
       '2024-03-31',
     )
     expect(getWorstAttenders).toHaveBeenCalledWith('2024-03-01', '2024-03-31')
+    // Anyone who worked at least one day of the period.
+    expect(getStaffWorkingBetween).toHaveBeenCalledWith(
+      '2024-03-01',
+      '2024-03-31',
+    )
   })
 
   // ── Range mode ──────────────────────────────────────────────────────────
@@ -256,6 +266,45 @@ describe('ReportsPage', () => {
     )
     expect(screen.getByTestId('period-report')).toBeTruthy()
     expect(getWorstAttenders).toHaveBeenCalledWith('2024-03-01', '2024-03-15')
+  })
+
+  it('ranks staff by the share of their own possible days worked', async () => {
+    const days = ['2024-03-02', '2024-03-09', '2024-03-16', '2024-03-23']
+    const member = (id: string, name: string, startedOn: string): unknown => ({
+      id,
+      first_name: name,
+      last_name: 'Teacher',
+      display_name: null,
+      role: 'teacher',
+      employments: [{ started_on: startedOn, left_on: null }],
+    })
+    vi.mocked(getStaffWorkingBetween).mockResolvedValue([
+      member('long', 'Lou', '2020-09-01'),
+      member('new', 'Nia', '2024-03-16'),
+    ] as never)
+    // Lou: 3 of 4 days. Nia started on the third, and worked both of hers.
+    vi.mocked(getStaffAttendanceByDateRange).mockResolvedValue([
+      ...days.slice(0, 3).map((date) => ({ staff_id: 'long', date })),
+      ...days.slice(2).map((date) => ({ staff_id: 'new', date })),
+    ] as never)
+
+    const section = (await PeriodReportSection({
+      startDate: '2024-03-01',
+      endDate: '2024-03-31',
+    })) as React.ReactElement<{
+      staffDaysWorked: {
+        name: string
+        daysWorked: number
+        possibleDays: number
+      }[]
+    }>
+
+    expect(
+      section.props.staffDaysWorked.map((r) => [r.daysWorked, r.possibleDays]),
+    ).toEqual([
+      [2, 2],
+      [3, 4],
+    ])
   })
 
   it('calls range DB functions with from/to params', async () => {

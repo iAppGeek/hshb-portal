@@ -280,6 +280,9 @@ export const staffSchema = z.object({
   personal_email: optionalEmail,
 })
 
+/** A new member also needs their first working day. */
+export const createStaffSchema = staffSchema.extend({ started_on: isoDate })
+
 const guardianNewBase = z.object({
   mode: z.literal('new'),
   first_name: requiredString,
@@ -833,3 +836,12 @@ export function extractRegistrationContact(
     postcode: (formData.get(`${prefix}_postcode`) as string) ?? '',
   }
 }
+
+/** An employment period's dates; an empty last working day leaves it open. */
+export const staffEmploymentSchema = z.object({
+  started_on: isoDate,
+  left_on: optionalIsoDate,
+})
+
+/** A leaver coming back: the first working day of their new period. */
+export const staffReturnSchema = z.object({ started_on: isoDate })

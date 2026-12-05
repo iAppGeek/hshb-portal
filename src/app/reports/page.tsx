@@ -11,12 +11,13 @@ import {
 import { summariseAttendance } from '@/lib/attendanceSummary'
 import { personName } from '@/lib/format'
 import { logError } from '@/lib/log'
+import { countEmployedDays } from '@/lib/staffLeavers'
 import { isTeachingStaff } from '@/lib/permissions'
 import type { StaffRole } from '@/types/next-auth'
 import {
   type AcademicYearRow,
   getAcademicYears,
-  getAllStaff,
+  getStaffWorkingBetween,
   getStaffAttendedCount,
   getStaffAttendanceByDateRange,
   getAttendanceByDateRange,
@@ -186,7 +187,7 @@ export default async function ReportsPage({
   if (mode === 'day') {
     const [staff, staffAttendedCount, attendanceRows, registers, enrolments] =
       await Promise.all([
-        getAllStaff(),
+        getStaffWorkingBetween(selectedDate, selectedDate),
         getStaffAttendedCount(selectedDate),
         getAttendanceByDateRange(selectedDate, selectedDate),
         getRegistersByDateRange(selectedDate, selectedDate),
@@ -343,6 +344,11 @@ export default async function ReportsPage({
   )
 }
 
+/** The share of their possible days someone worked; -1 with none possible. */
+function workedShare(row: StaffDaysWorkedRow): number {
+  return row.possibleDays > 0 ? row.daysWorked / row.possibleDays : -1
+}
+
 export async function PeriodReportSection({
   startDate,
   endDate,
@@ -357,7 +363,7 @@ export async function PeriodReportSection({
       getAttendanceByDateRange(startDate, endDate),
       getRegistersByDateRange(startDate, endDate),
       getEnrolmentsInRange(startDate, endDate),
-      getAllStaff(),
+      getStaffWorkingBetween(startDate, endDate),
       getIncidentCountsByDateRange(startDate, endDate),
       getWorstAttenders(startDate, endDate),
     ])
@@ -419,14 +425,23 @@ export async function PeriodReportSection({
     isTeachingStaff(s.role as StaffRole),
   )
 
+  // Each person is out of the school days they were employed for: someone
+  // who started or left part-way, or was away between two periods, isn't
+  // counted absent on days they didn't work here.
+  const allSchoolDays = [...schoolDayDatesSet]
   const staffDaysWorked: StaffDaysWorkedRow[] = teachingStaff
     .map((s) => ({
       name: personName(s),
       role: s.role,
       daysWorked: staffAttendanceMap.get(s.id)?.size ?? 0,
+      possibleDays: countEmployedDays(s.employments, allSchoolDays),
       dates: [...(staffAttendanceMap.get(s.id) ?? [])].sort(),
     }))
-    .sort((a, b) => b.daysWorked - a.daysWorked)
+    // Each row has its own possible days, so rank by the share of them worked
+    // (no possible days ranks last), then by days worked.
+    .sort(
+      (a, b) => workedShare(b) - workedShare(a) || b.daysWorked - a.daysWorked,
+    )
 
   // Per-class attendance. Possible attendance counts only the dates that
   // class's register was taken. An untaken day is not an absence.

@@ -31,7 +31,7 @@ describe('push subscriptions', () => {
     await savePushSubscription(
       sub('https://push/shared', SEED.staff.headteacher, 'new'),
     )
-    const admins = await getAdminSubscriptions()
+    const admins = await getAdminSubscriptions('2026-11-30')
     expect(admins.find((s) => s.endpoint === 'https://push/shared')).toEqual({
       id: expect.any(String),
       staffId: SEED.staff.headteacher,
@@ -45,7 +45,7 @@ describe('push subscriptions', () => {
   it('lists only admin and headteacher subscriptions', async () => {
     await savePushSubscription(sub('https://push/teacher', SEED.staff.teacher))
     expect(
-      (await getAdminSubscriptions()).map((s) => s.endpoint).sort(),
+      (await getAdminSubscriptions('2026-11-30')).map((s) => s.endpoint).sort(),
     ).toEqual(['https://push/admin', 'https://push/shared'])
   })
 

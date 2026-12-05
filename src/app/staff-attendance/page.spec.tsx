@@ -12,7 +12,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 
 vi.mock('@/db', () => ({
   getAllClasses: vi.fn(),
-  getAllStaff: vi.fn(),
+  getStaffWorkingBetween: vi.fn(),
   getStaffAttendanceByDate: vi.fn(),
   getStaffAttendanceForToday: vi.fn(),
 }))
@@ -32,7 +32,7 @@ vi.mock('./PrintButton', () => ({
 import { auth } from '@/auth'
 import {
   getAllClasses,
-  getAllStaff,
+  getStaffWorkingBetween,
   getStaffAttendanceByDate,
   getStaffAttendanceForToday,
 } from '@/db'
@@ -141,7 +141,7 @@ describe('StaffAttendancePage', () => {
 
     beforeEach(() => {
       vi.mocked(auth).mockResolvedValue(secretarySession as any)
-      vi.mocked(getAllStaff).mockResolvedValue(mockStaff as any)
+      vi.mocked(getStaffWorkingBetween).mockResolvedValue(mockStaff as any)
       vi.mocked(getStaffAttendanceByDate).mockResolvedValue([mockRecord])
       vi.mocked(getAllClasses).mockResolvedValue([])
     })
@@ -170,7 +170,7 @@ describe('StaffAttendancePage', () => {
   describe('admin view', () => {
     beforeEach(() => {
       vi.mocked(auth).mockResolvedValue(adminSession as any)
-      vi.mocked(getAllStaff).mockResolvedValue(mockStaff as any)
+      vi.mocked(getStaffWorkingBetween).mockResolvedValue(mockStaff as any)
       vi.mocked(getStaffAttendanceByDate).mockResolvedValue([mockRecord])
       vi.mocked(getAllClasses).mockResolvedValue([])
     })
@@ -197,6 +197,11 @@ describe('StaffAttendancePage', () => {
       )
 
       expect(getStaffAttendanceByDate).toHaveBeenCalledWith('2026-01-15')
+      // The sheet lists only staff working that day.
+      expect(getStaffWorkingBetween).toHaveBeenCalledWith(
+        '2026-01-15',
+        '2026-01-15',
+      )
     })
 
     it('defaults a weekend day to 09:30', async () => {
@@ -257,8 +262,10 @@ describe('StaffAttendancePage', () => {
       })
     })
 
-    it('throws if getAllStaff rejects', async () => {
-      vi.mocked(getAllStaff).mockRejectedValue(new Error('Network error'))
+    it('throws if getStaffWorkingBetween rejects', async () => {
+      vi.mocked(getStaffWorkingBetween).mockRejectedValue(
+        new Error('Network error'),
+      )
 
       await expect(
         StaffAttendancePage({ searchParams: makeSearchParams() }),
@@ -295,7 +302,7 @@ describe('StaffAttendancePage', () => {
 
     it('sorts a non-stage class by its year group, with no class last', async () => {
       vi.mocked(auth).mockResolvedValue(adminSession as any)
-      vi.mocked(getAllStaff).mockResolvedValue(staff as any)
+      vi.mocked(getStaffWorkingBetween).mockResolvedValue(staff as any)
       vi.mocked(getStaffAttendanceByDate).mockResolvedValue([])
       vi.mocked(getAllClasses).mockResolvedValue(classes as any)
 

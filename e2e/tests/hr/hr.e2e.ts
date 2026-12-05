@@ -2,7 +2,12 @@ import type { Page } from '@playwright/test'
 
 import { test, expect } from '../../fixtures/index'
 import { loadWithFreshData } from '../../fixtures/loadWithFreshData'
-import { deleteStaffByEmail, insertRow, sql } from '../../fixtures/seed'
+import {
+  deleteStaffByEmail,
+  insertRow,
+  insertStaff,
+  sql,
+} from '../../fixtures/seed'
 
 // HR is admin-only; redirects for other roles are covered by
 // permissions/entitlements.e2e.ts and navigation/sidebar.e2e.ts.
@@ -23,7 +28,7 @@ test.describe('HR', () => {
       )
     staffEmail = `e2e.hr.${suffix.toLowerCase()}@test.hshb.local`
 
-    staffId = await insertRow('staff', {
+    staffId = await insertStaff({
       title: 'Dr',
       first_name: 'Hr',
       last_name: `E2EHrStaff${suffix}`,
@@ -385,7 +390,7 @@ test.describe('HR', () => {
     await insertPayroll(staffId, COMPLIANT)
     // One unbroken long name must not widen the table for every row
     const longNameEmail = staffEmail.replace('e2e.hr.', 'e2e.hr.long.')
-    await insertRow('staff', {
+    await insertStaff({
       title: 'Mx',
       first_name: 'Long',
       last_name: `E2EHrLongName${'x'.repeat(60)}`,

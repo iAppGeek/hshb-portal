@@ -5,6 +5,7 @@ import { and, asc, count, eq, gte, lte } from 'drizzle-orm'
 import { toSnake, type Snake } from './casing'
 import { db } from './client'
 import { staffAttendance, type StaffAttendance } from './schema'
+import { assertStaffWorkingOn } from './staff'
 
 export type StaffAttendanceRow = Snake<StaffAttendance>
 
@@ -35,41 +36,52 @@ export async function getStaffAttendanceByDate(
 
 /**
  * Upsert a sign-in record. On conflict (staff_id, date) updates signed_in_at
- * and clears signed_out_at (supports re-sign-in after sign-out).
+ * and clears signed_out_at (supports re-sign-in after sign-out). Throws for a
+ * date before their first working day or after their last.
  */
 export async function signInStaff(
   staffId: string,
   date: string,
   signedInAt: string,
 ): Promise<StaffAttendanceRow> {
-  const [row] = await db
-    .insert(staffAttendance)
-    .values({ staffId, date, signedInAt, signedOutAt: null })
-    .onConflictDoUpdate({
-      target: [staffAttendance.staffId, staffAttendance.date],
-      set: { signedInAt, signedOutAt: null },
-    })
-    .returning()
-  return toSnake(row)
+  return db.transaction(async (tx) => {
+    await assertStaffWorkingOn(tx, staffId, date)
+    const [row] = await tx
+      .insert(staffAttendance)
+      .values({ staffId, date, signedInAt, signedOutAt: null })
+      .onConflictDoUpdate({
+        target: [staffAttendance.staffId, staffAttendance.date],
+        set: { signedInAt, signedOutAt: null },
+      })
+      .returning()
+    return toSnake(row)
+  })
 }
 
 /**
  * Update the signed_out_at timestamp for an existing record. Null when there
- * was no record to update — a no-op, as before, rather than an error.
+ * was no record to update — a no-op, as before, rather than an error. Throws,
+ * like signing in, outside their working days.
  */
 export async function signOutStaff(
   staffId: string,
   date: string,
   signedOutAt: string,
 ): Promise<StaffAttendanceRow | null> {
-  const [row] = await db
-    .update(staffAttendance)
-    .set({ signedOutAt })
-    .where(
-      and(eq(staffAttendance.staffId, staffId), eq(staffAttendance.date, date)),
-    )
-    .returning()
-  return row ? toSnake(row) : null
+  return db.transaction(async (tx) => {
+    await assertStaffWorkingOn(tx, staffId, date)
+    const [row] = await tx
+      .update(staffAttendance)
+      .set({ signedOutAt })
+      .where(
+        and(
+          eq(staffAttendance.staffId, staffId),
+          eq(staffAttendance.date, date),
+        ),
+      )
+      .returning()
+    return row ? toSnake(row) : null
+  })
 }
 
 /** Fetch all staff attendance records within a date range (inclusive). */

@@ -17,6 +17,8 @@ export type StaffDaysWorkedRow = {
   name: string
   role: string
   daysWorked: number
+  /** The period's school days that fall in their employment. */
+  possibleDays: number
   dates: string[]
 }
 
@@ -71,10 +73,10 @@ export default function PeriodReport({
       cell: (row) => (
         <>
           <span className="font-medium">
-            {row.daysWorked}/{totalSchoolDays}
+            {row.daysWorked}/{row.possibleDays}
           </span>{' '}
           <span className="text-gray-400">
-            ({pct(row.daysWorked, totalSchoolDays)})
+            ({pct(row.daysWorked, row.possibleDays)})
           </span>
         </>
       ),

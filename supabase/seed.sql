@@ -11,6 +11,10 @@ INSERT INTO staff (id, email, first_name, last_name, role, contact_number) VALUE
   ('00000000-0000-0000-0000-000000000004', 'headteacher@test.hshb.local', 'Helen',   'Headteacher','headteacher', '07700000004'),
   ('00000000-0000-0000-0000-000000000005', 'secretary@test.hshb.local',   'Sandra',  'Secretary',  'secretary',   '07700000005');
 
+-- Everyone has worked here since September 2020, in one open period.
+INSERT INTO staff_employments (staff_id, started_on)
+SELECT id, '2020-09-01' FROM staff;
+
 -- ─── Academic Years ───────────────────────────────────────────────────────────
 -- The migration's own backfill already created rows for these two codes
 -- (with random ids) since the classes/fee_plans tables are empty on a fresh

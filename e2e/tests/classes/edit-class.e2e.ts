@@ -3,6 +3,7 @@ import {
   deleteClassByName,
   deleteStaffByEmail,
   insertRow,
+  insertStaff,
   SEED_IDS,
 } from '../../fixtures/seed'
 
@@ -23,7 +24,7 @@ test.describe('Edit class', () => {
     lastName: string,
     email: string,
   ): Promise<string> {
-    return insertRow('staff', {
+    return insertStaff({
       first_name: 'E2E',
       last_name: lastName,
       email,

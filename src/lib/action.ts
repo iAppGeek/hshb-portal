@@ -181,7 +181,7 @@ export async function runAction<TInput = undefined, TResult = void>(
   let actor: Actor | null = null
 
   if (!opts.public) {
-    actor = await getActor()
+    actor = await getActor({ verifyStaff: true })
     if (!actor) return { error: NOT_AUTHENTICATED }
     if (opts.permission && !opts.permission(actor.role))
       return { error: NOT_AUTHORISED }
