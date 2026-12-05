@@ -8,7 +8,6 @@ import {
   gte,
   inArray,
   isNull,
-  lte,
   notInArray,
   or,
   sql,
@@ -19,8 +18,9 @@ import { todayInSchoolTz } from '@/lib/datetime'
 import { DbError } from '@/lib/db-error'
 import { TEACHING_ROLES } from '@/lib/permissions'
 import {
+  employedOn,
   hasLeft,
-  STAFF_RECORD_RETENTION_YEARS,
+  isPastRetention,
   type EmploymentPeriod,
 } from '@/lib/staffLeavers'
 import { isUuid } from '@/lib/uuid'
@@ -34,13 +34,19 @@ import {
   type Class,
   type Staff,
 } from './schema'
+import {
+  getStaffEmployments,
+  lockStaff,
+  periodCovers,
+} from './staff-employment'
 
 // ── Employment filters ───────────────────────────────────────────────────────
-// Every member has one or more employment periods (staff_employments). Only
-// the latest can be open or end in the future, so "current" depends only on
-// that one; "employed between" looks at every period.
+// Every member has one or more employment periods (staff_employments). The
+// two rules, and their TypeScript twins, are described in @/lib/staffLeavers:
+// "current" (hasn't left) looks only at the latest period, since only it can
+// be open or end in the future; "employed between" looks at every period.
 
-/** Ids of staff who haven't left by `today`: still employed, or not yet past a leaving date. */
+/** Ids of staff with a period that hasn't ended by `today`. */
 function currentStaffIds(today: string) {
   return db
     .select({ id: staffEmployments.staffId })
@@ -51,9 +57,10 @@ function currentStaffIds(today: string) {
 }
 
 /**
- * Staff who haven't left by `today`. Someone with a leaving date still to come
- * is current until the day after it; someone who hasn't started yet is
- * current too, so they can be given classes and appear in lists ahead of time.
+ * Staff who haven't left by `today` (`hasLeft` is false). Someone with a
+ * leaving date still to come is current until the day after it; someone who
+ * hasn't started yet, or is away with a return booked, is current too, so
+ * they can be given classes and appear in lists ahead of time.
  */
 export function isCurrentStaff(today: string): SQL {
   return inArray(staff.id, currentStaffIds(today))
@@ -64,22 +71,17 @@ function isLeaver(today: string): SQL {
   return notInArray(staff.id, currentStaffIds(today))
 }
 
-/** Staff with a period covering at least one day from `from` to `to`. */
-function employedBetween(from: string, to: string): SQL {
+/**
+ * Staff with a period covering at least one day from `from` to `to`
+ * (`employedOn` for a single day).
+ */
+export function employedBetween(from: string, to: string): SQL {
   return inArray(
     staff.id,
     db
       .select({ id: staffEmployments.staffId })
       .from(staffEmployments)
-      .where(
-        and(
-          lte(staffEmployments.startedOn, to),
-          or(
-            isNull(staffEmployments.leftOn),
-            gte(staffEmployments.leftOn, from),
-          ),
-        ),
-      ),
+      .where(periodCovers(from, to)),
   )
 }
 
@@ -174,25 +176,47 @@ export type StaffInput = {
   personal_email?: string | null
 }
 
-export async function getStaffByEmail(
-  email: string,
+export type StaffLookup = { id: string } | { email: string }
+
+function lookupWhere(by: StaffLookup): SQL {
+  return 'id' in by
+    ? eq(staff.id, by.id)
+    : eq(staff.email, by.email.toLowerCase())
+}
+
+async function findStaff(
+  by: StaffLookup,
+  filter?: SQL,
 ): Promise<StaffMember | null> {
+  // A malformed id finds nothing, rather than failing the uuid cast.
+  if ('id' in by && !isUuid(by.id)) return null
   const [row] = await db
     .select(staffColumns)
     .from(staff)
-    .where(eq(staff.email, email.toLowerCase()))
+    .where(and(lookupWhere(by), filter))
   return row ? toSnake(row) : null
 }
 
-export async function getStaffById(id: string): Promise<StaffMember | null> {
-  // A malformed id finds nothing, rather than failing the uuid cast.
-  if (!isUuid(id)) return null
+export async function getStaffByEmail(
+  email: string,
+): Promise<StaffMember | null> {
+  return findStaff({ email })
+}
 
-  const [row] = await db
-    .select(staffColumns)
-    .from(staff)
-    .where(eq(staff.id, id))
-  return row ? toSnake(row) : null
+export async function getStaffById(id: string): Promise<StaffMember | null> {
+  return findStaff({ id })
+}
+
+/**
+ * The member, if one of their periods covers `date`: whether they may use
+ * the portal that day. Null for an unknown member, a leaver, someone away
+ * between two periods and someone who hasn't started yet.
+ */
+export async function getStaffEmployedOn(
+  by: StaffLookup,
+  date: string,
+): Promise<StaffMember | null> {
+  return findStaff(by, employedBetween(date, date))
 }
 
 /** Everyone, leavers and staff who haven't started yet included. */
@@ -232,29 +256,23 @@ export async function getAllStaffWithClasses(
 ): Promise<StaffWithClasses[]> {
   const rows = await db.query.staff.findMany({
     where: includeLeavers ? undefined : isCurrentStaff(today),
+    // The same latest-period columns as every other staff read.
+    extras: {
+      startedOn: latestStartedOn.as('started_on'),
+      leftOn: latestLeftOn.as('left_on'),
+    },
     with: {
       classes: {
         columns: { id: true, name: true, roomNumber: true, yearGroup: true },
       },
-      employments: {
-        columns: { startedOn: true, leftOn: true },
-        orderBy: (e, { desc }) => [desc(e.startedOn)],
-        limit: 1,
-      },
     },
     orderBy: asc(staff.lastName),
   })
-  return rows.map(({ employments, ...member }) => ({
-    ...toSnake(member),
-    started_on: employments[0]?.startedOn ?? '',
-    left_on: employments[0]?.leftOn ?? null,
-  }))
+  return toSnake(rows)
 }
 
 /** Teaching staff who haven't left by `today`: the class teacher pickers. */
-export async function getTeachers(
-  today: string = todayInSchoolTz(),
-): Promise<Teacher[]> {
+export async function getTeachers(today: string): Promise<Teacher[]> {
   const rows = await db
     .select({
       id: staff.id,
@@ -335,37 +353,21 @@ export async function assertStaffWorkingOn(
   staffId: string,
   date: string,
 ): Promise<void> {
-  const [member] = await q
-    .select({ id: staff.id })
-    .from(staff)
-    .where(eq(staff.id, staffId))
-    // Waits for an employment change in flight, so the write that follows
-    // can't slip in on a day that change rules out.
-    .for('share')
-  if (!member) throw new DbError('Staff member not found')
+  if (!(await lockStaff(q, staffId, 'share')))
+    throw new DbError('Staff member not found')
 
-  const periods = await q
-    .select({
-      startedOn: staffEmployments.startedOn,
-      leftOn: staffEmployments.leftOn,
-    })
-    .from(staffEmployments)
-    .where(eq(staffEmployments.staffId, staffId))
-    .orderBy(asc(staffEmployments.startedOn))
-  const covering = periods.some(
-    (p) => p.startedOn <= date && (p.leftOn === null || p.leftOn >= date),
-  )
-  if (covering) return
+  const periods = await getStaffEmployments(staffId, q)
+  if (employedOn(periods, date)) return
 
   const first = periods[0]
   const last = periods[periods.length - 1]
-  if (!first || date < first.startedOn)
+  if (!first || date < first.started_on)
     throw new DbError(
-      `This staff member's first working day is ${first?.startedOn ?? 'not set'}.`,
+      `This staff member's first working day is ${first?.started_on ?? 'not set'}.`,
     )
-  if (last.leftOn !== null && date > last.leftOn)
+  if (last.left_on !== null && date > last.left_on)
     throw new DbError(
-      `This staff member left on ${last.leftOn}, so nothing can be recorded for them after that.`,
+      `This staff member left on ${last.left_on}, so nothing can be recorded for them after that.`,
     )
   throw new DbError(
     `This staff member wasn't working here on ${date}: it falls between their employment periods.`,
@@ -373,33 +375,24 @@ export async function assertStaffWorkingOn(
 }
 
 /**
- * Throws if `teacherId` can't be given a class in `academicYearId`: they have
- * left by `today`, or their leaving date comes before the year starts.
+ * Throws if `teacherId` can't be the teacher of a class in `academicYearId`:
+ * they have left by today, or their leaving date comes before the year
+ * starts. Every class write checks it, so a class whose teacher has since
+ * left can't be saved until it is given a current teacher.
  */
 export async function assertCanBeGivenClass(
   q: Queryable,
   teacherId: string,
   academicYearId: string,
-  today: string = todayInSchoolTz(),
 ): Promise<void> {
-  const [member] = await q
-    .select({ id: staff.id })
-    .from(staff)
-    .where(eq(staff.id, teacherId))
-    .for('share')
   // An unknown id falls through to the class's foreign key.
-  if (!member) return
+  if (!(await lockStaff(q, teacherId, 'share'))) return
 
-  const [latest] = await q
-    .select({ leftOn: staffEmployments.leftOn })
-    .from(staffEmployments)
-    .where(eq(staffEmployments.staffId, teacherId))
-    .orderBy(desc(staffEmployments.startedOn))
-    .limit(1)
-  const leftOn = latest?.leftOn ?? null
-  if (hasLeft(leftOn, today))
+  const periods = await getStaffEmployments(teacherId, q)
+  const leftOn = periods[periods.length - 1]?.left_on ?? null
+  if (hasLeft(leftOn, todayInSchoolTz()))
     throw new DbError(
-      'This teacher has left, so a class cannot be given to them.',
+      `This teacher left on ${leftOn}, so a class cannot be given to them. Choose a current teacher.`,
     )
   if (leftOn === null) return
 
@@ -439,36 +432,19 @@ export async function getLeavers(today: string): Promise<Leaver[]> {
   return toSnake(rows)
 }
 
-export type LeaverPastRetention = Snake<
-  Pick<Staff, 'id' | 'title' | 'firstName' | 'lastName'> & { leftOn: string }
->
-
 /**
- * Leavers whose record has been kept for the full retention period by
- * `today`, counted from their latest last working day, oldest first: their
- * data can now be removed. The period ends as `retentionEndsOn` says:
- * shifting by a day either side of the year arithmetic makes a 29 February
- * leaving date end on 1 March, not 28 February, so the record is never
- * removed early.
+ * Leavers whose record is past its retention period by `today`, counted from
+ * their latest last working day as `isPastRetention` says, oldest first.
  */
 export async function getLeaversPastRetention(
   today: string,
-): Promise<LeaverPastRetention[]> {
-  const rows = await db
-    .select({
-      id: staff.id,
-      title: staff.title,
-      firstName: staff.firstName,
-      lastName: staff.lastName,
-      leftOn: sql<string>`${latestLeftOn}`,
-    })
-    .from(staff)
-    .where(
-      and(
-        isLeaver(today),
-        sql`(${latestLeftOn} - 1) + make_interval(years => ${STAFF_RECORD_RETENTION_YEARS}) + interval '1 day' <= ${today}::date`,
-      ),
+): Promise<Leaver[]> {
+  const leavers = await getLeavers(today)
+  return leavers
+    .filter((l) => isPastRetention(l.left_on, today))
+    .sort(
+      (a, b) =>
+        a.left_on.localeCompare(b.left_on) ||
+        a.last_name.localeCompare(b.last_name),
     )
-    .orderBy(asc(latestLeftOn))
-  return toSnake(rows)
 }

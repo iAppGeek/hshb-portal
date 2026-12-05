@@ -12,7 +12,7 @@ import {
   type NewPushSubscription,
   type PushSubscription,
 } from './schema'
-import { isCurrentStaff } from './staff'
+import { employedBetween } from './staff'
 
 export type PushSubscriptionRow = PushSubscription
 
@@ -52,7 +52,10 @@ export async function pushSubscriptionExists(
   return rows.length > 0
 }
 
-/** Subscriptions of the staff who get admin notifications and haven't left by `today`. */
+/**
+ * Subscriptions of the staff who get admin notifications and may use the
+ * portal `today` (employed on it, as sign-in requires).
+ */
 export async function getAdminSubscriptions(
   today: string,
 ): Promise<PushSubscriptionRow[]> {
@@ -67,5 +70,10 @@ export async function getAdminSubscriptions(
     })
     .from(pushSubscriptions)
     .innerJoin(staff, eq(staff.id, pushSubscriptions.staffId))
-    .where(and(inArray(staff.role, NOTIFICATION_ROLES), isCurrentStaff(today)))
+    .where(
+      and(
+        inArray(staff.role, NOTIFICATION_ROLES),
+        employedBetween(today, today),
+      ),
+    )
 }

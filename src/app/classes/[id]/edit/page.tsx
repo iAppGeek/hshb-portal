@@ -9,6 +9,7 @@ import {
   getTeachers,
   getStudentsForList,
 } from '@/db'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { isClassOpen } from '@/lib/classes'
 import { canEditClasses } from '@/lib/permissions'
 
@@ -39,7 +40,7 @@ export default async function EditClassPage({
   const [classData, teachers, students, years, currentYear] = await Promise.all(
     [
       getClassById(id),
-      getTeachers(),
+      getTeachers(todayInSchoolTz()),
       getStudentsForList(),
       getAcademicYears(),
       getCurrentAcademicYear(),

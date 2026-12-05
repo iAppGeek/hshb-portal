@@ -344,6 +344,11 @@ export default async function ReportsPage({
   )
 }
 
+/** The share of their possible days someone worked; -1 with none possible. */
+function workedShare(row: StaffDaysWorkedRow): number {
+  return row.possibleDays > 0 ? row.daysWorked / row.possibleDays : -1
+}
+
 export async function PeriodReportSection({
   startDate,
   endDate,
@@ -432,7 +437,11 @@ export async function PeriodReportSection({
       possibleDays: countEmployedDays(s.employments, allSchoolDays),
       dates: [...(staffAttendanceMap.get(s.id) ?? [])].sort(),
     }))
-    .sort((a, b) => b.daysWorked - a.daysWorked)
+    // Each row has its own possible days, so rank by the share of them worked
+    // (no possible days ranks last), then by days worked.
+    .sort(
+      (a, b) => workedShare(b) - workedShare(a) || b.daysWorked - a.daysWorked,
+    )
 
   // Per-class attendance. Possible attendance counts only the dates that
   // class's register was taken. An untaken day is not an absence.

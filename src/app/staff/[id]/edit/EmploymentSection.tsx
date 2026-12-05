@@ -4,8 +4,9 @@ import { useState, useTransition, type ReactElement } from 'react'
 
 import { useServerForm } from '@/components/form'
 import type { Employment } from '@/db'
+import { addDays } from '@/lib/compliance'
 import { formatCalendarDate } from '@/lib/datetime'
-import { hasLeft } from '@/lib/staffLeavers'
+import { employmentNote } from '@/lib/staffLeavers'
 
 import {
   addEmploymentAction,
@@ -14,7 +15,7 @@ import {
 } from '../../actions'
 
 export const LEAVER_CONFIRMATION =
-  "Set a last working day? After it they can't sign in, and they come off classes they won't teach."
+  "Save this last working day? After it they can't sign in, and they come off classes they won't teach."
 export const DELETE_CONFIRMATION =
   'Remove this employment period? Only do this for one entered by mistake.'
 
@@ -23,17 +24,8 @@ const inputClass =
 const buttonClass =
   'rounded-lg px-4 py-2 text-sm font-medium shadow-sm transition disabled:pointer-events-none disabled:opacity-50'
 
-/** The day after an ISO date: the earliest a return can start. */
-function dayAfter(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
-}
-
 function statusOf(period: Employment, today: string): string {
-  if (period.left_on === null) return 'Current'
-  return hasLeft(period.left_on, today)
-    ? `Left ${formatCalendarDate(period.left_on)}`
-    : `Leaving ${formatCalendarDate(period.left_on)}`
+  return employmentNote(period, today) ?? 'Current'
 }
 
 type PeriodProps = {
@@ -59,10 +51,13 @@ function PeriodForm({
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>): void {
+    // Setting or moving a last working day can end their access and take
+    // them off classes, so it is confirmed; clearing one or fixing a start
+    // date isn't.
     const leftOn = new FormData(e.currentTarget).get('left_on')
-    const settingLeavingDate =
-      period.left_on === null && typeof leftOn === 'string' && leftOn !== ''
-    if (settingLeavingDate && !confirm(LEAVER_CONFIRMATION)) {
+    const changingLeavingDate =
+      typeof leftOn === 'string' && leftOn !== '' && leftOn !== period.left_on
+    if (changingLeavingDate && !confirm(LEAVER_CONFIRMATION)) {
       e.preventDefault()
       return
     }
@@ -159,7 +154,7 @@ function ReturnForm({
   const { handleSubmit, isPending, error } = useServerForm((fd) =>
     addEmploymentAction(staffId, fd),
   )
-  const earliest = dayAfter(lastLeftOn)
+  const earliest = addDays(lastLeftOn, 1)
   return (
     <form
       onSubmit={handleSubmit}

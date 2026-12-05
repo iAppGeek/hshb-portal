@@ -145,7 +145,7 @@ describe('EditStaffPage', () => {
     expect(section.dataset.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(section.dataset.isSelf).toBe('false')
     expect(getStaffEmployments).toHaveBeenCalledWith('staff-1')
-    expect(screen.queryByTestId('leaving-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('employment-notice')).not.toBeInTheDocument()
   })
 
   it('shows when a leaver left, with a link to their HR record for admins', async () => {
@@ -159,9 +159,9 @@ describe('EditStaffPage', () => {
 
     render(await EditStaffPage({ params }))
 
-    const notice = screen.getByTestId('leaving-notice')
-    expect(notice).toHaveTextContent('Left')
-    expect(notice).toHaveTextContent('Last working day 20/11/2020')
+    expect(screen.getByTestId('employment-notice')).toHaveTextContent(
+      'Left 20/11/2020',
+    )
     expect(screen.getByRole('link', { name: 'HR record' })).toHaveAttribute(
       'href',
       '/hr/staff/staff-1',
@@ -179,9 +179,25 @@ describe('EditStaffPage', () => {
 
     render(await EditStaffPage({ params }))
 
-    const notice = screen.getByTestId('leaving-notice')
-    expect(notice).toHaveTextContent('Leaving')
+    const notice = screen.getByTestId('employment-notice')
+    expect(notice).toHaveTextContent('Leaving 20/07/2999')
     expect(notice).not.toHaveTextContent(/^Left/)
+  })
+
+  it('says when someone who has not started yet starts', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      ...mockStaff,
+      started_on: '2999-01-04',
+    } as any)
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-9' },
+    } as any)
+
+    render(await EditStaffPage({ params }))
+
+    expect(screen.getByTestId('employment-notice')).toHaveTextContent(
+      'Starts 04/01/2999',
+    )
   })
 
   it("shows an admin's own employment read-only", async () => {

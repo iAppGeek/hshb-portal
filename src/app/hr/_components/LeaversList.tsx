@@ -7,6 +7,7 @@ import type { GridColumn } from '@/lib/grid/columns'
 import { rowLink } from '@/lib/grid/styles'
 import { roleLabels } from '@/lib/roleLabels'
 import {
+  isPastRetention,
   retentionEndsOn,
   STAFF_RECORD_RETENTION_YEARS,
 } from '@/lib/staffLeavers'
@@ -30,10 +31,9 @@ export default async function LeaversList({
   if (leavers.length === 0) return null
 
   function keptUntil(leaver: Leaver): string {
-    const end = retentionEndsOn(leaver.left_on)
-    return end <= today
-      ? 'Ready to remove'
-      : `Keep until ${formatCalendarDate(end)}`
+    return isPastRetention(leaver.left_on, today)
+      ? 'Past retention period'
+      : `Keep until ${formatCalendarDate(retentionEndsOn(leaver.left_on))}`
   }
 
   function recordLink(leaver: Leaver): React.ReactElement {
@@ -87,7 +87,8 @@ export default async function LeaversList({
         </h2>
         <p className="text-sm text-gray-500">
           Records are kept for {STAFF_RECORD_RETENTION_YEARS} years after the
-          last working day, then can be removed.
+          last working day. Once past that, review whether they are still
+          needed.
         </p>
       </div>
       <SimpleGrid

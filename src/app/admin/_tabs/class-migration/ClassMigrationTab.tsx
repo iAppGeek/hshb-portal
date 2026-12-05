@@ -5,6 +5,7 @@ import {
   getTeachers,
   getStudentsByClass,
 } from '@/db'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { uuid } from '@/lib/schemas'
 
 import ClassMigrationForm from './ClassMigrationForm'
@@ -22,7 +23,7 @@ export default async function ClassMigrationTab({
 }: Props): Promise<React.ReactElement> {
   const [years, teachers, currentYear] = await Promise.all([
     getAcademicYears(),
-    getTeachers(),
+    getTeachers(todayInSchoolTz()),
     getCurrentAcademicYear(),
   ])
 

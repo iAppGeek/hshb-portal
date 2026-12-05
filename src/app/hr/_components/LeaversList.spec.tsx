@@ -55,7 +55,7 @@ describe('LeaversList', () => {
       expect(link).toHaveAttribute('href', '/hr/staff/staff-1')
   })
 
-  it('says a record is ready to remove from the end of the retention period', async () => {
+  it('says a record is past its retention period from the day the period ends', async () => {
     vi.mocked(getLeavers).mockResolvedValue([
       leaver({ id: 'due', left_on: '2020-11-30' }),
       leaver({ id: 'not-yet', left_on: '2020-12-01' }),
@@ -64,7 +64,7 @@ describe('LeaversList', () => {
     render(await LeaversList({ today: '2026-11-30' }))
 
     expect(screen.getAllByTestId('leaver-row-due')[0]).toHaveTextContent(
-      'Ready to remove',
+      'Past retention period',
     )
     expect(screen.getAllByTestId('leaver-row-not-yet')[0]).toHaveTextContent(
       'Keep until 01/12/2026',

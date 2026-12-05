@@ -24,11 +24,12 @@ export {
   updateStaff,
   getLeavers,
   getLeaversPastRetention,
+  getStaffEmployedOn,
   getStaffWorkingBetween,
 } from './staff'
 export type {
   Leaver,
-  LeaverPastRetention,
+  StaffLookup,
   StaffInput,
   StaffMember,
   StaffMemberWithEmployments,

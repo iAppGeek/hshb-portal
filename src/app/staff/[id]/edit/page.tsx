@@ -4,9 +4,9 @@ import { notFound, redirect } from 'next/navigation'
 
 import { requireSession } from '@/auth/require'
 import { getStaffById, getStaffEmployments } from '@/db'
-import { formatCalendarDate, todayInSchoolTz } from '@/lib/datetime'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { canEditStaff, canManageHr } from '@/lib/permissions'
-import { hasLeft } from '@/lib/staffLeavers'
+import { employmentNote } from '@/lib/staffLeavers'
 
 import PageHeader, { RequiredFieldsNote } from '../../../_components/PageHeader'
 import { saveStaffAction } from '../../actions'
@@ -39,7 +39,8 @@ export default async function EditStaffPage({
   }
 
   const today = todayInSchoolTz()
-  const left = hasLeft(staff.left_on, today)
+  // "Starts …", "Leaving …" or "Left …", from their latest period.
+  const note = employmentNote(staff, today)
 
   return (
     <div className="max-w-2xl">
@@ -50,17 +51,12 @@ export default async function EditStaffPage({
         backLabel="Staff"
       />
 
-      {staff.left_on !== null && (
+      {note !== null && (
         <div
-          data-testid="leaving-notice"
+          data-testid="employment-notice"
           className="mb-6 flex flex-wrap items-center gap-3 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200"
         >
-          <span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">
-            {left ? 'Left' : 'Leaving'}
-          </span>
-          <p className="text-sm text-gray-700">
-            Last working day {formatCalendarDate(staff.left_on)}
-          </p>
+          <p className="text-sm font-medium text-gray-700">{note}</p>
           {canManageHr(role) && (
             <Link
               href={`/hr/staff/${staff.id}`}

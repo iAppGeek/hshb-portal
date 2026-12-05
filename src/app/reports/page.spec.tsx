@@ -268,6 +268,45 @@ describe('ReportsPage', () => {
     expect(getWorstAttenders).toHaveBeenCalledWith('2024-03-01', '2024-03-15')
   })
 
+  it('ranks staff by the share of their own possible days worked', async () => {
+    const days = ['2024-03-02', '2024-03-09', '2024-03-16', '2024-03-23']
+    const member = (id: string, name: string, startedOn: string): unknown => ({
+      id,
+      first_name: name,
+      last_name: 'Teacher',
+      display_name: null,
+      role: 'teacher',
+      employments: [{ started_on: startedOn, left_on: null }],
+    })
+    vi.mocked(getStaffWorkingBetween).mockResolvedValue([
+      member('long', 'Lou', '2020-09-01'),
+      member('new', 'Nia', '2024-03-16'),
+    ] as never)
+    // Lou: 3 of 4 days. Nia started on the third, and worked both of hers.
+    vi.mocked(getStaffAttendanceByDateRange).mockResolvedValue([
+      ...days.slice(0, 3).map((date) => ({ staff_id: 'long', date })),
+      ...days.slice(2).map((date) => ({ staff_id: 'new', date })),
+    ] as never)
+
+    const section = (await PeriodReportSection({
+      startDate: '2024-03-01',
+      endDate: '2024-03-31',
+    })) as React.ReactElement<{
+      staffDaysWorked: {
+        name: string
+        daysWorked: number
+        possibleDays: number
+      }[]
+    }>
+
+    expect(
+      section.props.staffDaysWorked.map((r) => [r.daysWorked, r.possibleDays]),
+    ).toEqual([
+      [2, 2],
+      [3, 4],
+    ])
+  })
+
   it('calls range DB functions with from/to params', async () => {
     await PeriodReportSection({
       startDate: '2024-03-01',

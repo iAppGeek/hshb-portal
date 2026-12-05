@@ -19,9 +19,11 @@ export type Actor = {
  * session. Server actions use this because they return an error to the form
  * rather than navigating away.
  *
- * With `verifyStaff`, also null when the staff record is gone or they have
- * left. The session itself only rechecks every few minutes, so writes ask for
- * this: nothing new is recorded by a leaver whose session is still open.
+ * With `verifyStaff`, the staff record is read again through the same check
+ * as sign-in (getEntitledStaff): null unless they may use the portal today,
+ * and the role is the record's, not the session's. The session only rechecks
+ * every few minutes, so writes ask for this: a leaver whose session is still
+ * open records nothing, and a changed role applies to the next write.
  */
 export async function getActor(
   opts: { verifyStaff?: boolean } = {},
@@ -29,20 +31,17 @@ export async function getActor(
   const session = await auth()
   const user = session?.user
   if (!user?.staffId) return null
+  let role = user.role
   if (opts.verifyStaff) {
     // Loaded here so pages, which never verify, don't pull in the database.
-    const [{ getStaffById }, { todayInSchoolTz }, { hasLeft }] =
-      await Promise.all([
-        import('@/db'),
-        import('@/lib/datetime'),
-        import('@/lib/staffLeavers'),
-      ])
-    const staff = await getStaffById(user.staffId)
-    if (!staff || hasLeft(staff.left_on, todayInSchoolTz())) return null
+    const { getEntitledStaff } = await import('./staffAccess')
+    const staff = await getEntitledStaff({ id: user.staffId })
+    if (!staff) return null
+    role = staff.role as StaffRole
   }
   return {
     staffId: user.staffId,
-    role: user.role,
+    role,
     name: user.name ?? null,
     email: user.email ?? '',
   }

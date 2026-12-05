@@ -6,10 +6,9 @@ import type { getAllStaffWithClasses } from '@/db'
 import { sortClasses } from '@/lib/classes'
 import type { GridColumn, StackedRowSpec } from '@/lib/grid/columns'
 import { rowLink } from '@/lib/grid/styles'
-import { formatCalendarDate } from '@/lib/datetime'
 import { canSeeAllData } from '@/lib/permissions'
 import { roleLabels } from '@/lib/roleLabels'
-import { hasLeft } from '@/lib/staffLeavers'
+import { employmentNote } from '@/lib/staffLeavers'
 import type { StaffRole } from '@/types/next-auth'
 
 export type StaffMember = Awaited<
@@ -29,13 +28,6 @@ type Props = {
 
 function classesOf(member: StaffMember): StaffClass[] {
   return sortClasses((member.classes as StaffClass[] | null) ?? [])
-}
-
-/** "Left …" for a leaver, "Leaving …" for someone serving notice. */
-function leavingText(member: StaffMember, today: string): string | null {
-  if (member.left_on === null) return null
-  const verb = hasLeft(member.left_on, today) ? 'Left' : 'Leaving'
-  return `${verb} ${formatCalendarDate(member.left_on)}`
 }
 
 function classesText(member: StaffMember): string {
@@ -59,7 +51,9 @@ export default function StaffTable({
 }: Props): ReactElement {
   const showDisabled = canEdit === false && canSeeAllData(role)
   const showActions = canEdit || canSeeAllData(role)
-  const anyLeavers = staff.some((m) => m.left_on !== null)
+  // "Starts …", "Leaving …" or "Left …" for anyone not simply current.
+  const notes = new Map(staff.map((m) => [m.id, employmentNote(m, today)]))
+  const anyNotes = [...notes.values()].some((note) => note !== null)
 
   const editAction = (member: StaffMember): ReactElement => (
     <PermissionedLink
@@ -135,13 +129,13 @@ export default function StaffTable({
       : []),
     { id: 'class', header: 'Class', cell: (m) => classesText(m) },
     { id: 'room', header: 'Room', cell: (m) => roomText(m) },
-    ...(anyLeavers
+    ...(anyNotes
       ? [
           {
-            id: 'left',
-            header: 'Leaving',
+            id: 'employment',
+            header: 'Employment',
             className: 'whitespace-nowrap',
-            cell: (m: StaffMember) => leavingText(m, today) ?? '—',
+            cell: (m: StaffMember) => notes.get(m.id) ?? '—',
           },
         ]
       : []),
@@ -161,7 +155,7 @@ export default function StaffTable({
       </a>,
       classesText(m),
       roomText(m),
-      ...(m.left_on === null ? [] : [leavingText(m, today)]),
+      ...(notes.get(m.id) ? [notes.get(m.id)] : []),
       ...(canSeeContact
         ? [
             m.contact_number ? (

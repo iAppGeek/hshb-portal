@@ -44,6 +44,8 @@ export type ClassFormData = {
   room_number: string | null
   academic_year_id: string
   teacher_id: string | null
+  /** The assigned teacher, so the form can name one who has since left. */
+  teacher?: { first_name: string; last_name: string } | null
   student_classes: ClassFormMember[]
 }
 
@@ -128,6 +130,16 @@ export default function ClassForm({
 
   const rows = buildStudentRows(students, classData?.student_classes ?? [])
 
+  // The teachers list holds current staff only. A class whose teacher has
+  // since left starts with no teacher chosen, and says why: it can't be saved
+  // until it has a current one.
+  const teacherId = classData?.teacher_id ?? null
+  const teacherLeft =
+    teacherId !== null && !teachers.some((t) => t.id === teacherId)
+  const formerTeacher = classData?.teacher
+    ? `${classData.teacher.first_name} ${classData.teacher.last_name}`
+    : 'The assigned teacher'
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* ── Class Details ─────────────────────────────────────────────── */}
@@ -184,8 +196,13 @@ export default function ClassForm({
             name="teacher_id"
             required
             className="sm:col-span-2"
-            defaultValue={classData?.teacher_id}
+            defaultValue={teacherLeft ? '' : (teacherId ?? undefined)}
             placeholder="Select a teacher…"
+            hint={
+              teacherLeft
+                ? `${formerTeacher} is no longer on the staff. Choose a current teacher to save this class.`
+                : undefined
+            }
             options={teachers.map((t) => ({
               value: t.id,
               label: `${t.last_name}, ${t.first_name}${t.display_name ? ` (${t.display_name})` : ''}`,

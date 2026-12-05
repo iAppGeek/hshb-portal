@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { redirect } from 'next/navigation'
 
 import { auth } from '@/auth'
-import { getStaffById } from '@/db'
 
 import { getActor, requireSession, requireRole } from './require'
+import { getEntitledStaff } from './staffAccess'
 
 vi.mock('@/auth', () => ({ auth: vi.fn() }))
-vi.mock('@/db', () => ({ getStaffById: vi.fn() }))
+vi.mock('./staffAccess', () => ({ getEntitledStaff: vi.fn() }))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   redirect: vi.fn((path: string) => {
@@ -91,42 +91,35 @@ describe('getActor with verifyStaff', () => {
     )
   })
 
-  it('returns the actor when they still work here', async () => {
-    vi.mocked(getStaffById).mockResolvedValue({ left_on: null } as never)
+  it('returns the actor when they may use the portal today', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue({ role: 'teacher' } as never)
 
-    await expect(getActor({ verifyStaff: true })).resolves.toMatchObject({
+    await expect(getActor({ verifyStaff: true })).resolves.toEqual({
       staffId: 'staff-1',
+      role: 'teacher',
+      name: 'Tom',
+      email: 'tom@example.com',
     })
-    expect(getStaffById).toHaveBeenCalledWith('staff-1')
+    expect(getEntitledStaff).toHaveBeenCalledWith({ id: 'staff-1' })
   })
 
-  it('returns null for a leaver whose session is still open', async () => {
-    vi.mocked(getStaffById).mockResolvedValue({
-      left_on: '2026-11-20',
-    } as never)
-
-    await expect(getActor({ verifyStaff: true })).resolves.toBeNull()
-  })
-
-  it('returns the actor for someone with a leaving date still to come', async () => {
-    vi.mocked(getStaffById).mockResolvedValue({
-      left_on: '2999-07-20',
-    } as never)
+  it('takes the role from the staff record, not the older session', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue({ role: 'admin' } as never)
 
     await expect(getActor({ verifyStaff: true })).resolves.toMatchObject({
-      staffId: 'staff-1',
+      role: 'admin',
     })
   })
 
-  it('returns null when the staff record is gone', async () => {
-    vi.mocked(getStaffById).mockResolvedValue(null)
+  it('returns null for someone no longer entitled, or whose record is gone', async () => {
+    vi.mocked(getEntitledStaff).mockResolvedValue(null)
 
     await expect(getActor({ verifyStaff: true })).resolves.toBeNull()
   })
 
   it('does not read the staff record without verifyStaff', async () => {
     await getActor()
-    expect(getStaffById).not.toHaveBeenCalled()
+    expect(getEntitledStaff).not.toHaveBeenCalled()
   })
 })
 

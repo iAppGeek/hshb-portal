@@ -34,6 +34,7 @@ import {
   getLeaversPastRetention,
   getStaffByEmail,
   getStaffById,
+  getStaffEmployedOn,
   getStaffWorkingBetween,
   getTeachers,
   updateStaff,
@@ -569,8 +570,7 @@ describe('a teacher leaving mid-year', () => {
   })
 
   it('cannot be given a class', async () => {
-    const leaverError =
-      'This teacher has left, so a class cannot be given to them.'
+    const leaverError = `This teacher left on ${LEFT}, so a class cannot be given to them. Choose a current teacher.`
     await expect(
       createClass({
         name: 'Never',
@@ -598,6 +598,25 @@ describe('a teacher leaving mid-year', () => {
     expect(await teacherOf(BETA)).toBeNull()
     // The failed migration changed nothing.
     expect((await getClassById(SEED.classes.gamma))?.active).toBe(true)
+  })
+
+  it("won't save a class still showing them as teacher until it has a current one", async () => {
+    // As after a notice period ends: the class kept them until their last day.
+    await db
+      .update(classes)
+      .set({ teacherId: SARAH })
+      .where(eq(classes.id, BETA))
+    try {
+      await expect(
+        updateClass(BETA, { room_number: '12', teacher_id: SARAH }),
+      ).rejects.toThrow('so a class cannot be given to them')
+      expect(await teacherOf(BETA)).toBe(SARAH)
+    } finally {
+      await db
+        .update(classes)
+        .set({ teacherId: null })
+        .where(eq(classes.id, BETA))
+    }
   })
 
   it('drops off current staff lists and teacher counts', async () => {
@@ -718,6 +737,7 @@ describe('leaver retention', () => {
 
     expect(await getLeaversPastRetention('2026-07-17')).toContainEqual({
       id: julyId,
+      role: 'teacher',
       title: 'Ms',
       first_name: 'Ollie',
       last_name: 'Old',
@@ -1117,5 +1137,116 @@ describe('removing a return entered by mistake', () => {
     ).rejects.toThrow(
       "A staff member's only employment period can't be removed.",
     )
+  })
+})
+
+/**
+ * Who may use the portal on a day: one of their periods must cover it. Sign-in,
+ * the session recheck and every write go through getStaffEmployedOn.
+ */
+describe('access to the portal', () => {
+  const LEFT = '2026-09-30'
+  const AWAY = '2026-10-15'
+  const BACK = '2026-12-07'
+  let returnerId: string
+  let starterId: string
+
+  beforeAll(async () => {
+    returnerId = (
+      await createStaff(
+        newMember({ email: 'int.away@test.hshb.local', role: 'admin' }),
+      )
+    ).id
+    await leave(returnerId, LEFT, AWAY)
+    // The return is booked before it happens.
+    await addEmployment({
+      staffId: returnerId,
+      startedOn: BACK,
+      actorId: SEED.staff.admin,
+    })
+    await db.insert(pushSubscriptions).values({
+      staffId: returnerId,
+      endpoint: 'https://push.test/admin-away',
+      p256dh: 'p256dh',
+      auth: 'auth',
+    })
+    starterId = (
+      await createStaff(
+        newMember({
+          email: 'int.starter2@test.hshb.local',
+          started_on: '2027-01-04',
+        }),
+      )
+    ).id
+  })
+
+  it('is given to current staff, found by id or by email in any case', async () => {
+    await expect(
+      getStaffEmployedOn({ id: SEED.staff.teacher }, TODAY),
+    ).resolves.toMatchObject({ id: SEED.staff.teacher, role: 'teacher' })
+    await expect(
+      getStaffEmployedOn({ email: 'TEACHER@test.hshb.local' }, TODAY),
+    ).resolves.toMatchObject({ id: SEED.staff.teacher })
+  })
+
+  it('is refused to an unknown member or a malformed id', async () => {
+    await expect(
+      getStaffEmployedOn({ email: 'nobody@test.hshb.local' }, TODAY),
+    ).resolves.toBeNull()
+    await expect(
+      getStaffEmployedOn({ id: 'not-a-uuid' }, TODAY),
+    ).resolves.toBeNull()
+  })
+
+  it('runs to the last working day and stops after it', async () => {
+    await expect(
+      getStaffEmployedOn({ id: returnerId }, LEFT),
+    ).resolves.not.toBeNull()
+    await expect(
+      getStaffEmployedOn({ id: returnerId }, '2026-10-01'),
+    ).resolves.toBeNull()
+  })
+
+  it('is refused while away with a return booked, and given back from the return date', async () => {
+    await expect(
+      getStaffEmployedOn({ id: returnerId }, AWAY),
+    ).resolves.toBeNull()
+    await expect(
+      getStaffEmployedOn({ id: returnerId }, BACK),
+    ).resolves.toMatchObject({ id: returnerId, started_on: BACK })
+  })
+
+  it('keeps someone away current staff, so they can be given classes ahead of their return', async () => {
+    expect((await getLeavers(AWAY)).map((l) => l.id)).not.toContain(returnerId)
+    expect((await getAllStaffWithClasses(AWAY)).map((s) => s.id)).toContain(
+      returnerId,
+    )
+  })
+
+  it('sends no admin notifications while away, and does again from the return', async () => {
+    expect(
+      (await getAdminSubscriptions(AWAY)).map((s) => s.staffId),
+    ).not.toContain(returnerId)
+    expect((await getAdminSubscriptions(BACK)).map((s) => s.staffId)).toContain(
+      returnerId,
+    )
+  })
+
+  it('is refused to a new starter before their first day, though they are listed', async () => {
+    await expect(
+      getStaffEmployedOn({ id: starterId }, TODAY),
+    ).resolves.toBeNull()
+    await expect(
+      getStaffEmployedOn({ id: starterId }, '2027-01-04'),
+    ).resolves.not.toBeNull()
+    expect((await getTeachers(TODAY)).map((t) => t.id)).toContain(starterId)
+  })
+
+  it('lists staff with classes with the same latest-period dates as other reads', async () => {
+    const listed = (await getAllStaffWithClasses(AWAY)).find(
+      (s) => s.id === returnerId,
+    )
+    expect(listed).toMatchObject({ started_on: BACK, left_on: null })
+    expect(listed?.classes).toEqual([])
   })
 })

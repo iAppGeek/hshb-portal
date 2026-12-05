@@ -3,7 +3,6 @@ import 'server-only'
 import {
   and,
   asc,
-  desc,
   eq,
   gt,
   gte,
@@ -13,12 +12,14 @@ import {
   notExists,
   or,
   sql,
+  type SQL,
+  type SQLWrapper,
 } from 'drizzle-orm'
 
 import { DbError } from '@/lib/db-error'
-import type { EmploymentPeriod } from '@/lib/staffLeavers'
+import { hasLeft, type EmploymentPeriod } from '@/lib/staffLeavers'
 
-import { db, type Tx } from './client'
+import { db, type Queryable, type Tx } from './client'
 import {
   academicYears,
   classes,
@@ -53,34 +54,9 @@ const SELF_ERROR =
 /** Every employment period of a member, oldest first. */
 export async function getStaffEmployments(
   staffId: string,
+  q: Queryable = db,
 ): Promise<Employment[]> {
-  const rows = await db
-    .select({
-      id: staffEmployments.id,
-      started_on: staffEmployments.startedOn,
-      left_on: staffEmployments.leftOn,
-    })
-    .from(staffEmployments)
-    .where(eq(staffEmployments.staffId, staffId))
-    .orderBy(asc(staffEmployments.startedOn))
-  return rows
-}
-
-/** Locks the member's row, so their employment changes one at a time. */
-async function lockStaff(tx: Tx, staffId: string): Promise<void> {
-  const [member] = await tx
-    .select({ id: staff.id })
-    .from(staff)
-    .where(eq(staff.id, staffId))
-    .for('update')
-  if (!member) throw new DbError('Staff member not found')
-}
-
-async function periodsOf(
-  tx: Tx,
-  staffId: string,
-): Promise<(EmploymentPeriod & { id: string })[]> {
-  return tx
+  return q
     .select({
       id: staffEmployments.id,
       started_on: staffEmployments.startedOn,
@@ -92,6 +68,45 @@ async function periodsOf(
 }
 
 /**
+ * Locks the member's row and says whether it exists. `update` makes their
+ * employment changes run one at a time; `share` makes a write that depends on
+ * their dates wait for a change in flight, so it can't slip in on a day that
+ * change rules out.
+ */
+export async function lockStaff(
+  q: Queryable,
+  staffId: string,
+  strength: 'update' | 'share',
+): Promise<boolean> {
+  const [member] = await q
+    .select({ id: staff.id })
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .for(strength)
+  return member !== undefined
+}
+
+/**
+ * A staff_employments row covering at least one day from `from` to `to`,
+ * first and last days included: the SQL form of `employedOn`.
+ */
+export function periodCovers(
+  from: SQLWrapper | string,
+  to: SQLWrapper | string,
+): SQL {
+  return and(
+    lte(staffEmployments.startedOn, to),
+    or(isNull(staffEmployments.leftOn), gte(staffEmployments.leftOn, from)),
+  ) as SQL
+}
+
+/** lockStaff for an employment change, which needs the member to exist. */
+async function lockStaffForChange(tx: Tx, staffId: string): Promise<void> {
+  if (!(await lockStaff(tx, staffId, 'update')))
+    throw new DbError('Staff member not found')
+}
+
+/**
  * Throws unless the member's periods (after a change) are in order and
  * account for everything recorded: no two overlap, only the latest is open,
  * and every day they were signed in falls in one of them.
@@ -100,7 +115,7 @@ async function assertEmploymentsConsistent(
   tx: Tx,
   staffId: string,
 ): Promise<void> {
-  const periods = await periodsOf(tx, staffId)
+  const periods = await getStaffEmployments(staffId, tx)
   if (periods.length === 0)
     throw new DbError('A staff member needs at least one employment period.')
   for (let i = 1; i < periods.length; i++) {
@@ -133,11 +148,7 @@ async function assertEmploymentsConsistent(
             .where(
               and(
                 eq(staffEmployments.staffId, staffId),
-                lte(staffEmployments.startedOn, signedInOn),
-                or(
-                  isNull(staffEmployments.leftOn),
-                  gte(staffEmployments.leftOn, signedInOn),
-                ),
+                periodCovers(signedInOn, signedInOn),
               ),
             ),
         ),
@@ -166,7 +177,7 @@ async function unassignClassesAfterLeaving(
   leftOn: string,
   today: string,
 ): Promise<UnassignedClass[]> {
-  const alreadyLeft = leftOn < today
+  const alreadyLeft = hasLeft(leftOn, today)
   return tx
     .update(classes)
     .set({ teacherId: null })
@@ -223,9 +234,9 @@ export async function updateEmployment({
       .where(eq(staffEmployments.id, employmentId))
     if (!target) throw new DbError('Employment period not found')
     if (target.staffId === actorId) throw new DbError(SELF_ERROR)
-    await lockStaff(tx, target.staffId)
+    await lockStaffForChange(tx, target.staffId)
 
-    const periods = await periodsOf(tx, target.staffId)
+    const periods = await getStaffEmployments(target.staffId, tx)
     const before = periods.find((p) => p.id === employmentId)
     if (!before) throw new DbError('Employment period not found')
     const isLatest = periods[periods.length - 1].id === employmentId
@@ -271,8 +282,8 @@ export async function addEmployment({
 }): Promise<EmploymentChange> {
   if (staffId === actorId) throw new DbError(SELF_ERROR)
   return db.transaction(async (tx) => {
-    await lockStaff(tx, staffId)
-    const periods = await periodsOf(tx, staffId)
+    await lockStaffForChange(tx, staffId)
+    const periods = await getStaffEmployments(staffId, tx)
     const latest = periods[periods.length - 1]
     if (latest && latest.left_on === null)
       throw new DbError(
@@ -321,9 +332,9 @@ export async function deleteEmployment({
       .where(eq(staffEmployments.id, employmentId))
     if (!target) throw new DbError('Employment period not found')
     if (target.staffId === actorId) throw new DbError(SELF_ERROR)
-    await lockStaff(tx, target.staffId)
+    await lockStaffForChange(tx, target.staffId)
 
-    const periods = await periodsOf(tx, target.staffId)
+    const periods = await getStaffEmployments(target.staffId, tx)
     if (periods.length === 1)
       throw new DbError(
         "A staff member's only employment period can't be removed.",
@@ -336,19 +347,15 @@ export async function deleteEmployment({
       .where(eq(staffEmployments.id, employmentId))
     await assertEmploymentsConsistent(tx, target.staffId)
 
-    const [latest] = await tx
-      .select({ leftOn: staffEmployments.leftOn })
-      .from(staffEmployments)
-      .where(eq(staffEmployments.staffId, target.staffId))
-      .orderBy(desc(staffEmployments.startedOn))
-      .limit(1)
+    const remaining = await getStaffEmployments(target.staffId, tx)
+    const latestLeftOn = remaining[remaining.length - 1].left_on
     const unassigned =
-      latest.leftOn === null
+      latestLeftOn === null
         ? []
         : await unassignClassesAfterLeaving(
             tx,
             target.staffId,
-            latest.leftOn,
+            latestLeftOn,
             today,
           )
     return {
@@ -357,7 +364,7 @@ export async function deleteEmployment({
       before: { started_on: before.started_on, left_on: before.left_on },
       after: null,
       unassigned,
-      leavingDate: unassigned.length > 0 ? latest.leftOn : null,
+      leavingDate: unassigned.length > 0 ? latestLeftOn : null,
     }
   })
 }

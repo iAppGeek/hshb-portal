@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-import { getLeaversPastRetention } from '@/db'
+import { getLeaversPastRetention, type Leaver } from '@/db'
 import { complianceSummary } from '@/lib/hrStatus'
 
 import { loadHrCompliance } from '../hr/_lib/loadHrCompliance'
@@ -15,15 +15,10 @@ beforeEach(() => {
   vi.mocked(getLeaversPastRetention).mockResolvedValue([])
 })
 
-function leaver(id: string): {
-  id: string
-  title: string
-  first_name: string
-  last_name: string
-  left_on: string
-} {
+function leaver(id: string): Leaver {
   return {
     id,
+    role: 'teacher',
     title: 'Ms',
     first_name: 'Lena',
     last_name: 'Leaver',
@@ -110,10 +105,12 @@ describe('HrComplianceTile', () => {
     render(await HrComplianceTile({ today: '2026-11-26' }))
 
     expect(getLeaversPastRetention).toHaveBeenCalledWith('2026-11-26')
-    expect(screen.queryByText(/ready to remove/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/past (its|their) retention period/),
+    ).not.toBeInTheDocument()
   })
 
-  it('counts leavers whose records are ready to remove', async () => {
+  it('counts leavers whose records are past their retention period', async () => {
     vi.mocked(loadHrCompliance).mockResolvedValue({
       staff: [],
       year: YEAR,
@@ -127,7 +124,7 @@ describe('HrComplianceTile', () => {
     render(await HrComplianceTile({ today: '2026-11-26' }))
 
     expect(
-      screen.getByText("2 leavers' records ready to remove"),
+      screen.getByText("2 leavers' records past their retention period"),
     ).toBeInTheDocument()
   })
 
@@ -142,7 +139,7 @@ describe('HrComplianceTile', () => {
     render(await HrComplianceTile({ today: '2026-11-26' }))
 
     expect(
-      screen.getByText("1 leaver's record ready to remove"),
+      screen.getByText("1 leaver's record past its retention period"),
     ).toBeInTheDocument()
   })
 })

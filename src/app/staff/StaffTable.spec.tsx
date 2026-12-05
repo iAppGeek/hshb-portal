@@ -182,7 +182,7 @@ describe('StaffTable', () => {
     expect(screen.queryAllByRole('row')).toHaveLength(1) // header row only
   })
 
-  it('has no Leaving column when nobody listed has a leaving date', () => {
+  it('has no Employment column when everyone listed is simply current', () => {
     render(
       <StaffTable
         staff={mockStaff}
@@ -193,7 +193,7 @@ describe('StaffTable', () => {
       />,
     )
     expect(
-      screen.queryByRole('columnheader', { name: 'Leaving' }),
+      screen.queryByRole('columnheader', { name: 'Employment' }),
     ).not.toBeInTheDocument()
   })
 
@@ -208,7 +208,7 @@ describe('StaffTable', () => {
       />,
     )
     expect(
-      screen.getByRole('columnheader', { name: 'Leaving' }),
+      screen.getByRole('columnheader', { name: 'Employment' }),
     ).toBeInTheDocument()
     expect(document.body).toHaveTextContent('Left 20/11/2026')
   })
@@ -225,5 +225,21 @@ describe('StaffTable', () => {
     )
     expect(document.body).toHaveTextContent('Leaving 20/07/2027')
     expect(document.body).not.toHaveTextContent('Left 20/07/2027')
+  })
+
+  it('shows a start date still to come as starts', () => {
+    render(
+      <StaffTable
+        staff={[mockStaff[0], { ...mockStaff[1], started_on: '2027-01-04' }]}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+        today="2026-11-30"
+      />,
+    )
+    expect(
+      screen.getByRole('columnheader', { name: 'Employment' }),
+    ).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('Starts 04/01/2027')
   })
 })

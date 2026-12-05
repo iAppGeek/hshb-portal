@@ -229,4 +229,49 @@ describe('EmploymentSection', () => {
       ),
     ).toBeTruthy()
   })
+
+  it('asks again before moving an existing leaving date, but not to keep it', async () => {
+    const notice = {
+      id: 'emp-1',
+      started_on: '2024-09-01',
+      left_on: '2027-07-20',
+    }
+    vi.mocked(window.confirm).mockReturnValue(false)
+    vi.mocked(updateEmploymentAction).mockResolvedValue(undefined)
+    render(
+      <EmploymentSection
+        staffId="staff-1"
+        periods={[notice]}
+        today={TODAY}
+        isSelf={false}
+      />,
+    )
+
+    // Unchanged: saving the start date doesn't ask.
+    submitPeriod('emp-1')
+    await waitFor(() => expect(updateEmploymentAction).toHaveBeenCalledTimes(1))
+    expect(window.confirm).not.toHaveBeenCalled()
+
+    // Brought forward to yesterday: they would lose access, so it asks.
+    fireEvent.change(screen.getByLabelText('Last working day'), {
+      target: { value: '2026-11-29' },
+    })
+    submitPeriod('emp-1')
+    expect(window.confirm).toHaveBeenCalledWith(LEAVER_CONFIRMATION)
+    expect(updateEmploymentAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('says when a period that has not begun starts', () => {
+    render(
+      <EmploymentSection
+        staffId="staff-1"
+        periods={[{ id: 'emp-1', started_on: '2027-01-04', left_on: null }]}
+        today={TODAY}
+        isSelf={false}
+      />,
+    )
+
+    expect(screen.getByText(/Starts 04\/01\/2027/)).toBeTruthy()
+    expect(screen.queryByText(/Current/)).toBeNull()
+  })
 })

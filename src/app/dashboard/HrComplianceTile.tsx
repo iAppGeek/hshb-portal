@@ -21,7 +21,7 @@ export default async function HrComplianceTile({
     getLeaversPastRetention(today),
   ])
   const { overall, pendingActions } = summary
-  const toRemove = leaversPastRetention.length
+  const pastRetention = leaversPastRetention.length
   return (
     <Link
       href="/hr"
@@ -43,11 +43,11 @@ export default async function HrComplianceTile({
             ? 'No pending actions'
             : `${pendingActions} pending ${pendingActions === 1 ? 'action' : 'actions'}`}
         </p>
-        {toRemove > 0 && (
+        {pastRetention > 0 && (
           <p className="text-sm font-medium text-amber-700">
-            {toRemove === 1
-              ? "1 leaver's record ready to remove"
-              : `${toRemove} leavers' records ready to remove`}
+            {pastRetention === 1
+              ? "1 leaver's record past its retention period"
+              : `${pastRetention} leavers' records past their retention period`}
           </p>
         )}
       </div>

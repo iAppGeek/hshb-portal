@@ -8,6 +8,7 @@ import {
   getTeachers,
   getStudentsForList,
 } from '@/db'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { canCreateClasses } from '@/lib/permissions'
 
 import PageHeader, { RequiredFieldsNote } from '../../_components/PageHeader'
@@ -28,7 +29,7 @@ export default async function AddClassPage() {
   }
 
   const [teachers, students, years, currentYear] = await Promise.all([
-    getTeachers(),
+    getTeachers(todayInSchoolTz()),
     getStudentsForList(),
     getAcademicYears(),
     getCurrentAcademicYear(),
