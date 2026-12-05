@@ -54,6 +54,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     // Stacked title merges title + first + last name into one string, so
@@ -72,6 +73,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.getByText('Teacher')).toBeTruthy()
@@ -85,6 +87,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.getAllByText('—').length).toBeGreaterThan(0)
@@ -99,6 +102,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryByText('Contact')).toBeNull()
@@ -113,6 +117,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={true}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.getByText('Contact')).toBeTruthy()
@@ -127,6 +132,7 @@ describe('StaffTable', () => {
         canEdit={true}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     const editLinks = screen.getAllByRole('link', { name: 'Edit' })
@@ -142,6 +148,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
@@ -155,6 +162,7 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="teacher"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryByText('Edit')).toBeNull()
@@ -168,22 +176,24 @@ describe('StaffTable', () => {
         canEdit={false}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(screen.queryAllByRole('row')).toHaveLength(1) // header row only
   })
 
-  it('has no Left column when nobody listed has left', () => {
+  it('has no Leaving column when nobody listed has a leaving date', () => {
     render(
       <StaffTable
         staff={mockStaff}
         canEdit={true}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(
-      screen.queryByRole('columnheader', { name: 'Left' }),
+      screen.queryByRole('columnheader', { name: 'Leaving' }),
     ).not.toBeInTheDocument()
   })
 
@@ -194,12 +204,26 @@ describe('StaffTable', () => {
         canEdit={true}
         canSeeContact={false}
         role="admin"
+        today="2026-11-30"
       />,
     )
     expect(
-      screen.getByRole('columnheader', { name: 'Left' }),
+      screen.getByRole('columnheader', { name: 'Leaving' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('20/11/2026')).toBeInTheDocument()
     expect(document.body).toHaveTextContent('Left 20/11/2026')
+  })
+
+  it('shows a leaving date still to come as leaving, not left', () => {
+    render(
+      <StaffTable
+        staff={[mockStaff[0], { ...mockStaff[1], left_on: '2027-07-20' }]}
+        canEdit={true}
+        canSeeContact={false}
+        role="admin"
+        today="2026-11-30"
+      />,
+    )
+    expect(document.body).toHaveTextContent('Leaving 20/07/2027')
+    expect(document.body).not.toHaveTextContent('Left 20/07/2027')
   })
 })

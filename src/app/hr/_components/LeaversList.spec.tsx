@@ -30,6 +30,14 @@ describe('LeaversList', () => {
     expect(await LeaversList({ today: '2026-11-30' })).toBeNull()
   })
 
+  it("asks for the leavers as of today, so someone serving notice isn't one", async () => {
+    vi.mocked(getLeavers).mockResolvedValue([])
+
+    await LeaversList({ today: '2026-11-30' })
+
+    expect(getLeavers).toHaveBeenCalledWith('2026-11-30')
+  })
+
   it('lists each leaver with their last day, how long the record is kept, and a link to it', async () => {
     vi.mocked(getLeavers).mockResolvedValue([
       leaver({ id: 'staff-1', left_on: '2026-07-17' }),

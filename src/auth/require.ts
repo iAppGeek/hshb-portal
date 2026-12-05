@@ -31,9 +31,14 @@ export async function getActor(
   if (!user?.staffId) return null
   if (opts.verifyStaff) {
     // Loaded here so pages, which never verify, don't pull in the database.
-    const { getStaffById } = await import('@/db')
+    const [{ getStaffById }, { todayInSchoolTz }, { hasLeft }] =
+      await Promise.all([
+        import('@/db'),
+        import('@/lib/datetime'),
+        import('@/lib/staffLeavers'),
+      ])
     const staff = await getStaffById(user.staffId)
-    if (!staff || staff.left_on !== null) return null
+    if (!staff || hasLeft(staff.left_on, todayInSchoolTz())) return null
   }
   return {
     staffId: user.staffId,

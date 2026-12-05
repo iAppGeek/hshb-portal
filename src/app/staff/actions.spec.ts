@@ -1,10 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import { getActor } from '@/auth/require'
-import { createStaff, logAuditEvent, markStaffLeaver, updateStaff } from '@/db'
+import {
+  addEmployment,
+  createStaff,
+  deleteEmployment,
+  logAuditEvent,
+  updateEmployment,
+  updateStaff,
+} from '@/db'
 import { DbError } from '@/lib/db-error'
 
-import { markStaffLeaverAction, saveStaffAction } from './actions'
+import {
+  addEmploymentAction,
+  deleteEmploymentAction,
+  saveStaffAction,
+  updateEmploymentAction,
+} from './actions'
 
 vi.mock('@/auth/require', () => ({ getActor: vi.fn() }))
 
@@ -18,7 +30,9 @@ vi.mock('next/navigation', async (importOriginal) => ({
 vi.mock('@/db', () => ({
   createStaff: vi.fn(),
   updateStaff: vi.fn(),
-  markStaffLeaver: vi.fn(),
+  updateEmployment: vi.fn(),
+  addEmployment: vi.fn(),
+  deleteEmployment: vi.fn(),
   logAuditEvent: vi.fn(),
 }))
 
@@ -54,8 +68,10 @@ const createFields = {
   started_on: '2026-09-01',
 }
 
+const { started_on: _startedOn, ...editFields } = createFields
+
 const updateFields = {
-  ...createFields,
+  ...editFields,
   display_name: 'Ms Smith',
   contact_number: '07700 900001',
   personal_email: 'alice@gmail.com',
@@ -111,6 +127,17 @@ describe('saveStaffAction (create)', () => {
     ).rejects.toThrow('NEXT_REDIRECT:/staff')
   })
 
+  it('refuses a new member without a start date', async () => {
+    const result = await saveStaffAction(
+      null,
+      makeFormData({ ...createFields, started_on: '' }),
+    )
+    expect(result).toMatchObject({
+      fieldErrors: { started_on: expect.any(String) },
+    })
+    expect(createStaff).not.toHaveBeenCalled()
+  })
+
   it('returns error when createStaff throws', async () => {
     vi.mocked(createStaff).mockRejectedValue(new Error('DB error'))
 
@@ -137,6 +164,18 @@ describe('saveStaffAction (create)', () => {
   })
 })
 
+/** The member's details before the edit, as updateStaff returns them. */
+const previous = {
+  title: 'Mr',
+  first_name: 'Alice',
+  last_name: 'Smith',
+  email: 'alice@school.com',
+  role: 'teacher',
+  display_name: null,
+  contact_number: null,
+  personal_email: null,
+}
+
 describe('saveStaffAction (update)', () => {
   it('returns error when not authenticated', async () => {
     vi.mocked(getActor).mockResolvedValue(null as any)
@@ -160,7 +199,7 @@ describe('saveStaffAction (update)', () => {
   })
 
   it('calls updateStaff with correct fields', async () => {
-    vi.mocked(updateStaff).mockResolvedValue(undefined)
+    vi.mocked(updateStaff).mockResolvedValue(previous)
 
     await expect(
       saveStaffAction('staff-1', makeFormData(updateFields)),
@@ -175,12 +214,11 @@ describe('saveStaffAction (update)', () => {
       display_name: 'Ms Smith',
       contact_number: '07700 900001',
       personal_email: 'alice@gmail.com',
-      started_on: '2026-09-01',
     })
   })
 
   it('treats empty optional fields as null', async () => {
-    vi.mocked(updateStaff).mockResolvedValue(undefined)
+    vi.mocked(updateStaff).mockResolvedValue(previous)
 
     const fields = {
       ...updateFields,
@@ -204,7 +242,7 @@ describe('saveStaffAction (update)', () => {
   })
 
   it('redirects to /staff on success', async () => {
-    vi.mocked(updateStaff).mockResolvedValue(undefined)
+    vi.mocked(updateStaff).mockResolvedValue(previous)
 
     await expect(
       saveStaffAction('staff-1', makeFormData(updateFields)),
@@ -221,7 +259,7 @@ describe('saveStaffAction (update)', () => {
   })
 
   it('audits the update against the edited staff id', async () => {
-    vi.mocked(updateStaff).mockResolvedValue(undefined)
+    vi.mocked(updateStaff).mockResolvedValue(previous)
 
     await expect(
       saveStaffAction('staff-1', makeFormData(updateFields)),
@@ -236,91 +274,258 @@ describe('saveStaffAction (update)', () => {
     )
   })
 
-  describe('markStaffLeaverAction', () => {
-    it('returns error when not authorised', async () => {
-      vi.mocked(getActor).mockResolvedValue({
-        staffId: 'teacher-1',
-        role: 'teacher',
-        name: null,
-        email: '',
-      } as any)
+  it('audits the old and new value of each field that changed', async () => {
+    vi.mocked(updateStaff).mockResolvedValue(previous)
 
-      const result = await markStaffLeaverAction(
+    await expect(
+      saveStaffAction('staff-1', makeFormData(updateFields)),
+    ).rejects.toThrow('NEXT_REDIRECT:/staff')
+
+    expect(logAuditEvent).toHaveBeenCalledWith({
+      staffId: 'admin-1',
+      action: 'update',
+      entity: 'staff',
+      entityId: 'staff-1',
+      details: {
+        changes: {
+          display_name: { from: null, to: 'Ms Smith' },
+          contact_number: { from: null, to: '07700 900001' },
+          personal_email: { from: null, to: 'alice@gmail.com' },
+        },
+      },
+    })
+  })
+})
+
+describe('updateEmploymentAction', () => {
+  const change = {
+    staffId: 'staff-1',
+    employmentId: 'emp-1',
+    before: { started_on: '2024-09-01', left_on: null },
+    after: { started_on: '2024-09-01', left_on: '2027-07-20' },
+    unassigned: [{ id: 'class-2', name: 'Beta' }],
+    leavingDate: '2027-07-20',
+  }
+
+  it('returns error when not authorised', async () => {
+    vi.mocked(getActor).mockResolvedValue({
+      staffId: 'teacher-1',
+      role: 'teacher',
+      name: null,
+      email: '',
+    } as any)
+
+    const result = await updateEmploymentAction(
+      'staff-1',
+      'emp-1',
+      makeFormData({ started_on: '2024-09-01', left_on: '2026-11-20' }),
+    )
+    expect(result).toEqual({ error: 'Not authorised' })
+    expect(updateEmployment).not.toHaveBeenCalled()
+  })
+
+  it('rejects a missing start date', async () => {
+    const result = await updateEmploymentAction(
+      'staff-1',
+      'emp-1',
+      makeFormData({ started_on: '', left_on: '' }),
+    )
+    expect(result).toMatchObject({
+      fieldErrors: { started_on: expect.any(String) },
+    })
+    expect(updateEmployment).not.toHaveBeenCalled()
+  })
+
+  it('sets a leaving date in the future, by the signed-in admin, and goes back to the edit page', async () => {
+    vi.mocked(updateEmployment).mockResolvedValue(change)
+
+    await expect(
+      updateEmploymentAction(
         'staff-1',
-        makeFormData({ left_on: '2026-11-20' }),
-      )
-      expect(result).toEqual({ error: 'Not authorised' })
-      expect(markStaffLeaver).not.toHaveBeenCalled()
+        'emp-1',
+        makeFormData({ started_on: '2024-09-01', left_on: '2027-07-20' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT:/staff/staff-1/edit')
+
+    expect(updateEmployment).toHaveBeenCalledWith({
+      employmentId: 'emp-1',
+      startedOn: '2024-09-01',
+      leftOn: '2027-07-20',
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      actorId: 'admin-1',
+    })
+  })
+
+  it('clears the leaving date when the field is empty', async () => {
+    vi.mocked(updateEmployment).mockResolvedValue({
+      ...change,
+      after: { started_on: '2024-09-01', left_on: null },
+      unassigned: [],
+      leavingDate: null,
     })
 
-    it('rejects a missing leaving date', async () => {
-      const result = await markStaffLeaverAction(
+    await expect(
+      updateEmploymentAction(
         'staff-1',
-        makeFormData({ left_on: '' }),
-      )
-      expect(result).toMatchObject({
-        fieldErrors: { left_on: expect.any(String) },
-      })
-      expect(markStaffLeaver).not.toHaveBeenCalled()
+        'emp-1',
+        makeFormData({ started_on: '2024-09-01', left_on: '' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT:/staff/staff-1/edit')
+
+    expect(updateEmployment).toHaveBeenCalledWith(
+      expect.objectContaining({ leftOn: null }),
+    )
+  })
+
+  it("audits the period's old and new dates on the staff member, and the teacher removal on each class by id", async () => {
+    vi.mocked(updateEmployment).mockResolvedValue(change)
+
+    await expect(
+      updateEmploymentAction(
+        'staff-1',
+        'emp-1',
+        makeFormData({ started_on: '2024-09-01', left_on: '2027-07-20' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT')
+
+    expect(logAuditEvent).toHaveBeenCalledWith({
+      staffId: 'admin-1',
+      action: 'update',
+      entity: 'staff',
+      entityId: 'staff-1',
+      details: {
+        employment: {
+          id: 'emp-1',
+          from: { started_on: '2024-09-01', left_on: null },
+          to: { started_on: '2024-09-01', left_on: '2027-07-20' },
+        },
+        unassigned_classes: [{ id: 'class-2', name: 'Beta' }],
+      },
+    })
+    expect(logAuditEvent).toHaveBeenCalledWith({
+      staffId: 'admin-1',
+      action: 'update',
+      entity: 'class',
+      entityId: 'class-2',
+      details: {
+        changes: { teacher_id: { from: 'staff-1', to: null } },
+        reason: 'teacher_left',
+        left_on: '2027-07-20',
+      },
+    })
+  })
+
+  it('shows the message of a rule the input breaks', async () => {
+    vi.mocked(updateEmployment).mockRejectedValue(
+      new DbError(
+        "You can't change your own employment dates. Ask another admin to do it.",
+      ),
+    )
+
+    const result = await updateEmploymentAction(
+      'admin-1',
+      'emp-1',
+      makeFormData({ started_on: '2024-09-01', left_on: '2026-11-20' }),
+    )
+    expect(result).toEqual({
+      error:
+        "You can't change your own employment dates. Ask another admin to do it.",
+    })
+    expect(logAuditEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('addEmploymentAction', () => {
+  it('records the return from its date and audits the new period', async () => {
+    vi.mocked(addEmployment).mockResolvedValue({
+      staffId: 'staff-1',
+      employmentId: 'emp-2',
+      before: null,
+      after: { started_on: '2027-01-04', left_on: null },
+      unassigned: [],
+      leavingDate: null,
     })
 
-    it("marks the leaver as of today's date, by the signed-in admin, audits the classes they came off and goes back to the staff list", async () => {
-      vi.mocked(markStaffLeaver).mockResolvedValue([
-        { id: 'class-1', name: 'Alpha' },
-      ])
+    await expect(
+      addEmploymentAction(
+        'staff-1',
+        makeFormData({ started_on: '2027-01-04' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT:/staff/staff-1/edit')
 
-      await expect(
-        markStaffLeaverAction(
-          'staff-1',
-          makeFormData({ left_on: '2026-11-20' }),
-        ),
-      ).rejects.toThrow('NEXT_REDIRECT:/staff')
-
-      expect(markStaffLeaver).toHaveBeenCalledWith({
-        id: 'staff-1',
-        leftOn: '2026-11-20',
-        today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-        markedBy: 'admin-1',
-      })
-      expect(logAuditEvent).toHaveBeenCalledWith({
-        staffId: 'admin-1',
-        action: 'update',
+    expect(addEmployment).toHaveBeenCalledWith({
+      staffId: 'staff-1',
+      startedOn: '2027-01-04',
+      actorId: 'admin-1',
+    })
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
         entity: 'staff',
         entityId: 'staff-1',
-        details: { left_on: '2026-11-20', unassigned_classes: ['Alpha'] },
-      })
+        details: {
+          employment: {
+            id: 'emp-2',
+            from: null,
+            to: { started_on: '2027-01-04', left_on: null },
+          },
+          unassigned_classes: [],
+        },
+      }),
+    )
+  })
+
+  it('requires a return date', async () => {
+    const result = await addEmploymentAction(
+      'staff-1',
+      makeFormData({ started_on: '' }),
+    )
+    expect(result).toMatchObject({
+      fieldErrors: { started_on: expect.any(String) },
+    })
+    expect(addEmployment).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteEmploymentAction', () => {
+  it('returns error when not authorised', async () => {
+    vi.mocked(getActor).mockResolvedValue({
+      staffId: 'teacher-1',
+      role: 'teacher',
+      name: null,
+      email: '',
+    } as any)
+
+    expect(await deleteEmploymentAction('staff-1', 'emp-2')).toEqual({
+      error: 'Not authorised',
+    })
+    expect(deleteEmployment).not.toHaveBeenCalled()
+  })
+
+  it('removes the period and audits it, with any classes it took them off', async () => {
+    vi.mocked(deleteEmployment).mockResolvedValue({
+      staffId: 'staff-1',
+      employmentId: 'emp-2',
+      before: { started_on: '2027-01-04', left_on: null },
+      after: null,
+      unassigned: [{ id: 'class-3', name: 'Gamma' }],
+      leavingDate: '2026-10-31',
     })
 
-    it('shows the refusal when an admin tries to mark themselves', async () => {
-      vi.mocked(markStaffLeaver).mockRejectedValue(
-        new DbError(
-          "You can't mark yourself as a leaver. Ask another admin to do it.",
-        ),
-      )
+    await expect(deleteEmploymentAction('staff-1', 'emp-2')).rejects.toThrow(
+      'NEXT_REDIRECT:/staff/staff-1/edit',
+    )
 
-      const result = await markStaffLeaverAction(
-        'admin-1',
-        makeFormData({ left_on: '2026-11-20' }),
-      )
-      expect(result).toEqual({
-        error:
-          "You can't mark yourself as a leaver. Ask another admin to do it.",
-      })
-      expect(markStaffLeaver).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'admin-1', markedBy: 'admin-1' }),
-      )
+    expect(deleteEmployment).toHaveBeenCalledWith({
+      employmentId: 'emp-2',
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      actorId: 'admin-1',
     })
-
-    it('shows the message of a rule the input breaks', async () => {
-      vi.mocked(markStaffLeaver).mockRejectedValue(
-        new DbError('This staff member has already left.'),
-      )
-
-      const result = await markStaffLeaverAction(
-        'staff-1',
-        makeFormData({ left_on: '2026-11-20' }),
-      )
-      expect(result).toEqual({ error: 'This staff member has already left.' })
-    })
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entity: 'class',
+        entityId: 'class-3',
+        details: expect.objectContaining({ left_on: '2026-10-31' }),
+      }),
+    )
   })
 })

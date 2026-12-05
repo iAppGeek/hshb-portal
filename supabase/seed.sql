@@ -4,12 +4,16 @@
 
 -- ─── Staff ────────────────────────────────────────────────────────────────────
 -- Roles: 1 admin, 2 teachers, 1 headteacher, 1 secretary
-INSERT INTO staff (id, email, first_name, last_name, role, contact_number, started_on) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'admin@test.hshb.local',       'Alice',   'Admin',      'admin',       '07700000001', '2020-09-01'),
-  ('00000000-0000-0000-0000-000000000002', 'teacher@test.hshb.local',     'Tom',     'Teacher',    'teacher',     '07700000002', '2020-09-01'),
-  ('00000000-0000-0000-0000-000000000003', 'teacher2@test.hshb.local',    'Sarah',   'Teacher',    'teacher',     '07700000003', '2020-09-01'),
-  ('00000000-0000-0000-0000-000000000004', 'headteacher@test.hshb.local', 'Helen',   'Headteacher','headteacher', '07700000004', '2020-09-01'),
-  ('00000000-0000-0000-0000-000000000005', 'secretary@test.hshb.local',   'Sandra',  'Secretary',  'secretary',   '07700000005', '2020-09-01');
+INSERT INTO staff (id, email, first_name, last_name, role, contact_number) VALUES
+  ('00000000-0000-0000-0000-000000000001', 'admin@test.hshb.local',       'Alice',   'Admin',      'admin',       '07700000001'),
+  ('00000000-0000-0000-0000-000000000002', 'teacher@test.hshb.local',     'Tom',     'Teacher',    'teacher',     '07700000002'),
+  ('00000000-0000-0000-0000-000000000003', 'teacher2@test.hshb.local',    'Sarah',   'Teacher',    'teacher',     '07700000003'),
+  ('00000000-0000-0000-0000-000000000004', 'headteacher@test.hshb.local', 'Helen',   'Headteacher','headteacher', '07700000004'),
+  ('00000000-0000-0000-0000-000000000005', 'secretary@test.hshb.local',   'Sandra',  'Secretary',  'secretary',   '07700000005');
+
+-- Everyone has worked here since September 2020, in one open period.
+INSERT INTO staff_employments (staff_id, started_on)
+SELECT id, '2020-09-01' FROM staff;
 
 -- ─── Academic Years ───────────────────────────────────────────────────────────
 -- The migration's own backfill already created rows for these two codes

@@ -93,7 +93,7 @@ export async function getDashboardStats(
       classCount: db.$count(classes, classFilter),
       teacherCount: db.$count(
         staff,
-        and(inArray(staff.role, TEACHING_ROLES), isCurrentStaff),
+        and(inArray(staff.role, TEACHING_ROLES), isCurrentStaff(today)),
       ),
       incidentCount: db.$count(incidents),
       lessonPlansToday: db.$count(

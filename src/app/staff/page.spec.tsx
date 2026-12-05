@@ -215,7 +215,10 @@ describe('StaffPage', () => {
 
     render(await StaffPage({ searchParams: Promise.resolve({}) }))
 
-    expect(getAllStaffWithClasses).toHaveBeenCalledWith(false)
+    expect(getAllStaffWithClasses).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      false,
+    )
     expect(screen.getByRole('link', { name: 'Show leavers' })).toHaveAttribute(
       'href',
       '/staff?leavers=1',
@@ -227,7 +230,10 @@ describe('StaffPage', () => {
 
     render(await StaffPage({ searchParams: Promise.resolve({ leavers: '1' }) }))
 
-    expect(getAllStaffWithClasses).toHaveBeenCalledWith(true)
+    expect(getAllStaffWithClasses).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      true,
+    )
     expect(screen.getByRole('link', { name: 'Hide leavers' })).toHaveAttribute(
       'href',
       '/staff',
@@ -242,7 +248,7 @@ describe('StaffPage', () => {
         id: 'staff-left',
         role: 'teacher',
         email: 'gone@school.com',
-        left_on: '2026-11-01',
+        left_on: '2020-11-01',
       },
     ] as any)
 
@@ -251,5 +257,22 @@ describe('StaffPage', () => {
     const allEmails = emailGroups.current.flatMap((g) => g.emails)
     expect(allEmails).not.toContain('gone@school.com')
     expect(allEmails).toContain('jane@school.com')
+  })
+
+  it('keeps someone serving notice in the email lists', async () => {
+    vi.mocked(getAllStaffWithClasses).mockResolvedValue([
+      {
+        ...mockStaff[1],
+        id: 'staff-leaving',
+        role: 'teacher',
+        email: 'leaving@school.com',
+        left_on: '2999-07-20',
+      },
+    ] as any)
+
+    render(await StaffPage({ searchParams: Promise.resolve({}) }))
+
+    const allEmails = emailGroups.current.flatMap((g) => g.emails)
+    expect(allEmails).toContain('leaving@school.com')
   })
 })

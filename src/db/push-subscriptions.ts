@@ -52,8 +52,10 @@ export async function pushSubscriptionExists(
   return rows.length > 0
 }
 
-/** Subscriptions of the staff who get admin notifications. */
-export async function getAdminSubscriptions(): Promise<PushSubscriptionRow[]> {
+/** Subscriptions of the staff who get admin notifications and haven't left by `today`. */
+export async function getAdminSubscriptions(
+  today: string,
+): Promise<PushSubscriptionRow[]> {
   return db
     .select({
       id: pushSubscriptions.id,
@@ -65,5 +67,5 @@ export async function getAdminSubscriptions(): Promise<PushSubscriptionRow[]> {
     })
     .from(pushSubscriptions)
     .innerJoin(staff, eq(staff.id, pushSubscriptions.staffId))
-    .where(and(inArray(staff.role, NOTIFICATION_ROLES), isCurrentStaff))
+    .where(and(inArray(staff.role, NOTIFICATION_ROLES), isCurrentStaff(today)))
 }

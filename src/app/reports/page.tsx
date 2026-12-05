@@ -11,6 +11,7 @@ import {
 import { summariseAttendance } from '@/lib/attendanceSummary'
 import { personName } from '@/lib/format'
 import { logError } from '@/lib/log'
+import { countEmployedDays } from '@/lib/staffLeavers'
 import { isTeachingStaff } from '@/lib/permissions'
 import type { StaffRole } from '@/types/next-auth'
 import {
@@ -419,11 +420,16 @@ export async function PeriodReportSection({
     isTeachingStaff(s.role as StaffRole),
   )
 
+  // Each person is out of the school days they were employed for: someone
+  // who started or left part-way, or was away between two periods, isn't
+  // counted absent on days they didn't work here.
+  const allSchoolDays = [...schoolDayDatesSet]
   const staffDaysWorked: StaffDaysWorkedRow[] = teachingStaff
     .map((s) => ({
       name: personName(s),
       role: s.role,
       daysWorked: staffAttendanceMap.get(s.id)?.size ?? 0,
+      possibleDays: countEmployedDays(s.employments, allSchoolDays),
       dates: [...(staffAttendanceMap.get(s.id) ?? [])].sort(),
     }))
     .sort((a, b) => b.daysWorked - a.daysWorked)

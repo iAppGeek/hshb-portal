@@ -10,7 +10,7 @@ import {
 } from '@/db'
 import { formatCalendarDate, todayInSchoolTz } from '@/lib/datetime'
 import { staffComplianceStatus } from '@/lib/hrStatus'
-import { retentionEndsOn } from '@/lib/staffLeavers'
+import { hasLeft, retentionEndsOn } from '@/lib/staffLeavers'
 
 import PageHeader from '../../../_components/PageHeader'
 
@@ -39,6 +39,8 @@ export default async function StaffPayrollPage({
     notFound()
   }
 
+  const left = hasLeft(staff.left_on, todayInSchoolTz())
+
   function nameOf(staffId: string | null): string | null {
     const member = allStaff.find((s) => s.id === staffId)
     return member ? `${member.first_name} ${member.last_name}` : null
@@ -57,8 +59,9 @@ export default async function StaffPayrollPage({
         backLabel="HR"
       />
 
-      {/* A leaver no longer works here, so compliance doesn't apply. */}
-      {staff.left_on !== null && (
+      {/* A leaver no longer works here, so compliance doesn't apply. Someone
+          serving notice still works here until their last day. */}
+      {left && staff.left_on !== null && (
         <p
           data-testid="hr-leaver-notice"
           className="mb-6 rounded-xl bg-white p-4 text-sm text-gray-700 shadow-sm ring-1 ring-gray-200"
@@ -68,7 +71,7 @@ export default async function StaffPayrollPage({
         </p>
       )}
 
-      {payroll && staff.left_on === null && (
+      {payroll && !left && (
         <HrRecordStatus
           status={staffComplianceStatus(
             payroll,

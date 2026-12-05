@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { asDbError, DbError } from '@/lib/db-error'
+import { asDbError } from '@/lib/db-error'
 
 import {
   getAttendanceByClassAndDate,
@@ -20,7 +20,12 @@ import { getDashboardStats } from './dashboard'
 import { createIncident, getIncidentById } from './incidents'
 import { createLessonPlan, getLessonPlans } from './lesson-plans'
 import { getAdminSubscriptions } from './push-subscriptions'
-import { academicYears, classes, pushSubscriptions, staff } from './schema'
+import {
+  academicYears,
+  classes,
+  pushSubscriptions,
+  staffEmployments,
+} from './schema'
 import {
   createStaff,
   getAllStaff,
@@ -31,9 +36,14 @@ import {
   getStaffById,
   getStaffWorkingBetween,
   getTeachers,
-  markStaffLeaver,
   updateStaff,
 } from './staff'
+import {
+  addEmployment,
+  deleteEmployment,
+  getStaffEmployments,
+  updateEmployment,
+} from './staff-employment'
 import {
   getStaffAttendanceByDateRange,
   signInStaff,
@@ -72,6 +82,40 @@ async function workingIds(from: string, to: string): Promise<string[]> {
   return (await getStaffWorkingBetween(from, to)).map((s) => s.id)
 }
 
+async function latestPeriod(
+  staffId: string,
+): Promise<Awaited<ReturnType<typeof getStaffEmployments>>[number]> {
+  const periods = await getStaffEmployments(staffId)
+  return periods[periods.length - 1]
+}
+
+/** Gives the member's latest period a last working day, as an admin. */
+async function leave(
+  staffId: string,
+  leftOn: string,
+  today: string = TODAY,
+  actorId: string = SEED.staff.admin,
+): Promise<Awaited<ReturnType<typeof updateEmployment>>> {
+  const latest = await latestPeriod(staffId)
+  return updateEmployment({
+    employmentId: latest.id,
+    startedOn: latest.started_on,
+    leftOn,
+    today,
+    actorId,
+  })
+}
+
+/** A year after the seed's current one (2026-27), for classes given in advance. */
+let nextYearId: string
+beforeAll(async () => {
+  const [year] = await db
+    .insert(academicYears)
+    .values({ code: '2027-28', startDate: '2027-09-01', endDate: '2028-08-31' })
+    .returning({ id: academicYears.id })
+  nextYearId = year.id
+})
+
 describe('staff reads', () => {
   it('finds a member by email, case-insensitively, in the summary shape', async () => {
     expect(await getStaffByEmail('Teacher@Test.HSHB.local')).toStrictEqual({
@@ -107,7 +151,7 @@ describe('staff reads', () => {
   })
 
   it('lists staff with the classes they teach', async () => {
-    const all = await getAllStaffWithClasses()
+    const all = await getAllStaffWithClasses(TODAY)
     const tom = all.find((s) => s.id === SEED.staff.teacher)
     expect(tom?.classes).toEqual([
       {
@@ -121,7 +165,7 @@ describe('staff reads', () => {
   })
 
   it('lists teaching staff only', async () => {
-    const teachers = await getTeachers()
+    const teachers = await getTeachers(TODAY)
     expect(teachers.map((t) => t.id).sort()).toEqual(
       [SEED.staff.teacher, SEED.staff.teacher2, SEED.staff.headteacher].sort(),
     )
@@ -135,7 +179,7 @@ describe('staff reads', () => {
 })
 
 describe('staff writes', () => {
-  it('creates and updates a member, start date included', async () => {
+  it('creates a member with a first employment period, and updates their details', async () => {
     const created = await createStaff(
       newMember({
         title: 'Mr',
@@ -148,26 +192,45 @@ describe('staff writes', () => {
       role: 'secretary',
       display_name: null,
       started_on: '2024-09-01',
+      left_on: null,
     })
+    expect(await getStaffEmployments(created.id)).toEqual([
+      { id: expect.any(String), started_on: '2024-09-01', left_on: null },
+    ])
 
-    await updateStaff(created.id, {
+    const before = await updateStaff(created.id, {
       ...newMember({ email: 'int.staff@test.hshb.local' }),
       title: 'Dr',
       last_name: 'Staffer',
       role: 'admin',
       display_name: 'Dr S',
-      started_on: '2024-10-01',
+    })
+    // The values the save replaced, for the audit log.
+    expect(before).toMatchObject({
+      title: 'Mr',
+      last_name: 'Staff',
+      role: 'secretary',
+      display_name: null,
     })
     expect(await getStaffById(created.id)).toMatchObject({
       title: 'Dr',
       last_name: 'Staffer',
       role: 'admin',
       display_name: 'Dr S',
-      started_on: '2024-10-01',
+      started_on: '2024-09-01',
     })
   })
 
-  it('rejects a duplicate email and an unknown role', async () => {
+  it('refuses to update an unknown member', async () => {
+    await expect(
+      updateStaff(
+        '00000000-0000-0000-0000-0000000000ff',
+        newMember({ email: 'nobody.here@test.hshb.local' }),
+      ),
+    ).rejects.toThrow('Staff member not found')
+  })
+
+  it('rejects a duplicate email and an unknown role, creating no period', async () => {
     const duplicate = await createStaff(
       newMember({ email: 'admin@test.hshb.local', role: 'admin' }),
     ).catch((e: unknown) => e)
@@ -177,21 +240,26 @@ describe('staff writes', () => {
       newMember({ email: 'bad.role@test.hshb.local', role: 'janitor' }),
     ).catch((e: unknown) => e)
     expect(asDbError(badRole)?.code).toBe('23514')
+    expect(await getStaffByEmail('bad.role@test.hshb.local')).toBeNull()
   })
 
-  it('refuses a start date after a day they were already signed in', async () => {
+  it('refuses moving a start date past a day they were already signed in', async () => {
     const member = await createStaff(
       newMember({ email: 'int.early@test.hshb.local' }),
     )
     await signInStaff(member.id, '2024-09-02', '2024-09-02T08:00:00Z')
+    const period = await latestPeriod(member.id)
 
     await expect(
-      updateStaff(member.id, {
-        ...newMember({ email: 'int.early@test.hshb.local' }),
-        started_on: '2024-09-03',
+      updateEmployment({
+        employmentId: period.id,
+        startedOn: '2024-09-03',
+        leftOn: null,
+        today: TODAY,
+        actorId: SEED.staff.admin,
       }),
     ).rejects.toThrow(
-      "The start date can't be after 2024-09-02, when they were signed in.",
+      'They were signed in on 2024-09-02, which would fall outside their employment.',
     )
     expect((await getStaffById(member.id))?.started_on).toBe('2024-09-01')
   })
@@ -243,53 +311,44 @@ describe('a new starter', () => {
   })
 
   it("can't leave before they started", async () => {
-    await expect(
-      markStaffLeaver({
-        id: starterId,
-        leftOn: '2026-11-30',
-        today: '2026-12-05',
-        markedBy: SEED.staff.admin,
-      }),
-    ).rejects.toThrow(
-      `The leaving date can't be before their start date, ${STARTS}.`,
+    await expect(leave(starterId, '2026-11-30', '2026-12-05')).rejects.toThrow(
+      "The last working day can't be before the start date.",
     )
   })
 })
 
-describe('marking a leaver', () => {
-  it('refuses an admin marking themselves, and changes nothing', async () => {
+describe('setting a leaving date', () => {
+  it('refuses an admin changing their own dates, and changes nothing', async () => {
     await expect(
-      markStaffLeaver({
-        id: SEED.staff.admin,
-        leftOn: TODAY,
-        today: TODAY,
-        markedBy: SEED.staff.admin,
-      }),
+      leave(SEED.staff.admin, TODAY, TODAY, SEED.staff.admin),
     ).rejects.toThrow(
-      "You can't mark yourself as a leaver. Ask another admin to do it.",
+      "You can't change your own employment dates. Ask another admin to do it.",
     )
+    await expect(
+      addEmployment({
+        staffId: SEED.staff.admin,
+        startedOn: '2027-01-04',
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow("You can't change your own employment dates.")
     expect((await getStaffById(SEED.staff.admin))?.left_on).toBeNull()
   })
 
-  it('refuses a leaving date after today', async () => {
+  it('refuses an unknown period or member', async () => {
     await expect(
-      markStaffLeaver({
-        id: SEED.staff.secretary,
-        leftOn: '2026-12-01',
-        today: TODAY,
-        markedBy: SEED.staff.admin,
-      }),
-    ).rejects.toThrow(DbError)
-    expect((await getStaffById(SEED.staff.secretary))?.left_on).toBeNull()
-  })
-
-  it('refuses an unknown staff member', async () => {
-    await expect(
-      markStaffLeaver({
-        id: '00000000-0000-0000-0000-0000000000ff',
+      updateEmployment({
+        employmentId: '00000000-0000-0000-0000-0000000000ff',
+        startedOn: '2024-09-01',
         leftOn: TODAY,
         today: TODAY,
-        markedBy: SEED.staff.admin,
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow('Employment period not found')
+    await expect(
+      addEmployment({
+        staffId: '00000000-0000-0000-0000-0000000000ff',
+        startedOn: '2027-01-04',
+        actorId: SEED.staff.admin,
       }),
     ).rejects.toThrow('Staff member not found')
   })
@@ -309,15 +368,8 @@ describe('marking a leaver', () => {
       .returning({ id: classes.id })
     await signInStaff(member.id, '2026-11-25', '2026-11-25T08:00:00Z')
 
-    await expect(
-      markStaffLeaver({
-        id: member.id,
-        leftOn: '2026-11-24',
-        today: TODAY,
-        markedBy: SEED.staff.admin,
-      }),
-    ).rejects.toThrow(
-      "The leaving date can't be before 2026-11-25, when they were signed in.",
+    await expect(leave(member.id, '2026-11-24')).rejects.toThrow(
+      'They were signed in on 2026-11-25, which would fall outside their employment.',
     )
     expect((await getStaffById(member.id))?.left_on).toBeNull()
     expect(await teacherOf(cls.id)).toBe(member.id)
@@ -333,39 +385,31 @@ describe('marking a leaver', () => {
       p256dh: 'p256dh',
       auth: 'auth',
     })
-    expect((await getAdminSubscriptions()).map((s) => s.staffId)).toContain(
-      member.id,
-    )
+    expect(
+      (await getAdminSubscriptions(TODAY)).map((s) => s.staffId),
+    ).toContain(member.id)
 
-    await markStaffLeaver({
-      id: member.id,
-      leftOn: TODAY,
-      today: TODAY,
-      markedBy: SEED.staff.admin,
-    })
+    await leave(member.id, '2026-11-27')
 
-    expect((await getAdminSubscriptions()).map((s) => s.staffId)).not.toContain(
-      member.id,
-    )
+    expect(
+      (await getAdminSubscriptions(TODAY)).map((s) => s.staffId),
+    ).not.toContain(member.id)
   })
 
-  it('refuses a start date after their last working day', async () => {
+  it('refuses a start date after the last working day', async () => {
     const member = await createStaff(
       newMember({ email: 'int.left.start@test.hshb.local' }),
     )
-    await markStaffLeaver({
-      id: member.id,
-      leftOn: '2026-10-31',
-      today: TODAY,
-      markedBy: SEED.staff.admin,
-    })
-
+    const period = await latestPeriod(member.id)
     await expect(
-      updateStaff(member.id, {
-        ...newMember({ email: 'int.left.start@test.hshb.local' }),
-        started_on: '2026-11-01',
+      updateEmployment({
+        employmentId: period.id,
+        startedOn: '2026-11-01',
+        leftOn: '2026-10-31',
+        today: TODAY,
+        actorId: SEED.staff.admin,
       }),
-    ).rejects.toThrow("The start date can't be after the last working day.")
+    ).rejects.toThrow("The last working day can't be before the start date.")
   })
 })
 
@@ -384,7 +428,7 @@ describe('a teacher leaving mid-year', () => {
   let priorClassId: string
   let lessonPlanId: string
   let incidentId: string
-  let unassigned: Awaited<ReturnType<typeof markStaffLeaver>>
+  let unassigned: Awaited<ReturnType<typeof leave>>['unassigned']
 
   function betaMark(
     date: string,
@@ -439,12 +483,7 @@ describe('a teacher leaving mid-year', () => {
         created_by: SARAH,
       })
     ).id
-    unassigned = await markStaffLeaver({
-      id: SARAH,
-      leftOn: LEFT,
-      today: TODAY,
-      markedBy: SEED.staff.admin,
-    })
+    unassigned = (await leave(SARAH, LEFT)).unassigned
   })
 
   it('records the last working day', async () => {
@@ -465,16 +504,17 @@ describe('a teacher leaving mid-year', () => {
     })
   })
 
-  it('refuses to mark them again', async () => {
+  it("refuses a return that doesn't start after their last working day", async () => {
     await expect(
-      markStaffLeaver({
-        id: SARAH,
-        leftOn: TODAY,
-        today: TODAY,
-        markedBy: SEED.staff.admin,
+      addEmployment({
+        staffId: SARAH,
+        startedOn: LEFT,
+        actorId: SEED.staff.admin,
       }),
-    ).rejects.toThrow('This staff member has already left.')
-    expect((await getStaffById(SARAH))?.left_on).toBe(LEFT)
+    ).rejects.toThrow(
+      `The return date must be after their last working day, ${LEFT}.`,
+    )
+    expect(await getStaffEmployments(SARAH)).toHaveLength(1)
   })
 
   it('keeps the registers they took, with the marks and who recorded them', async () => {
@@ -542,14 +582,6 @@ describe('a teacher leaving mid-year', () => {
     await expect(updateClass(BETA, { teacher_id: SARAH })).rejects.toThrow(
       leaverError,
     )
-    const [nextYear] = await db
-      .insert(academicYears)
-      .values({
-        code: '2027-28',
-        startDate: '2027-09-01',
-        endDate: '2028-08-31',
-      })
-      .returning({ id: academicYears.id })
     await expect(
       migrateClass({
         sourceClassId: SEED.classes.gamma,
@@ -558,7 +590,7 @@ describe('a teacher leaving mid-year', () => {
           name: 'Gamma Next',
           year_group: 'Year 4',
           room_number: null,
-          academic_year_id: nextYear.id,
+          academic_year_id: nextYearId,
           teacher_id: SARAH,
         },
       }),
@@ -569,27 +601,29 @@ describe('a teacher leaving mid-year', () => {
   })
 
   it('drops off current staff lists and teacher counts', async () => {
-    expect((await getTeachers()).map((t) => t.id)).not.toContain(SARAH)
-    expect((await getAllStaffWithClasses()).map((s) => s.id)).not.toContain(
+    expect((await getTeachers(TODAY)).map((t) => t.id)).not.toContain(SARAH)
+    expect(
+      (await getAllStaffWithClasses(TODAY)).map((s) => s.id),
+    ).not.toContain(SARAH)
+    expect((await getStaffPayrollList(TODAY)).map((s) => s.id)).not.toContain(
       SARAH,
     )
-    expect((await getStaffPayrollList()).map((s) => s.id)).not.toContain(SARAH)
     const stats = await getDashboardStats(
       { role: 'admin', staffId: SEED.staff.admin },
       TODAY,
     )
-    expect(stats.teacherCount).toBe((await getTeachers()).length)
+    expect(stats.teacherCount).toBe((await getTeachers(TODAY)).length)
   })
 
   it('is still found with leavers included, by id and by email, and on the leavers list', async () => {
-    expect((await getAllStaffWithClasses(true)).map((s) => s.id)).toContain(
-      SARAH,
-    )
+    expect(
+      (await getAllStaffWithClasses(TODAY, true)).map((s) => s.id),
+    ).toContain(SARAH)
     expect((await getAllStaff()).map((s) => s.id)).toContain(SARAH)
     expect((await getStaffByEmail('teacher2@test.hshb.local'))?.left_on).toBe(
       LEFT,
     )
-    expect(await getLeavers()).toContainEqual({
+    expect(await getLeavers(TODAY)).toContainEqual({
       id: SARAH,
       title: 'Ms',
       first_name: 'Sarah',
@@ -663,12 +697,7 @@ describe('leaver retention', () => {
       }),
     )
     julyId = july.id
-    await markStaffLeaver({
-      id: julyId,
-      leftOn: '2020-07-17',
-      today: TODAY,
-      markedBy: SEED.staff.admin,
-    })
+    await leave(julyId, '2020-07-17')
 
     const leap = await createStaff(
       newMember({
@@ -679,12 +708,7 @@ describe('leaver retention', () => {
       }),
     )
     leapId = leap.id
-    await markStaffLeaver({
-      id: leapId,
-      leftOn: '2024-02-29',
-      today: TODAY,
-      markedBy: SEED.staff.admin,
-    })
+    await leave(leapId, '2024-02-29')
   })
 
   it('lists a leaver once six years have passed since their last working day', async () => {
@@ -716,24 +740,382 @@ describe('leaver retention', () => {
   })
 
   it('lists leavers most recent first', async () => {
-    const leftOn = (await getLeavers()).map((l) => l.left_on)
+    const leftOn = (await getLeavers(TODAY)).map((l) => l.left_on)
     expect(leftOn).toEqual([...leftOn].sort().reverse())
   })
 })
 
-describe('the staff start date', () => {
-  it("can't be after the last working day", async () => {
+describe('employment periods in the database', () => {
+  it("can't end before they start", async () => {
     const err = await db
-      .insert(staff)
+      .insert(staffEmployments)
       .values({
-        email: 'int.backwards@test.hshb.local',
-        firstName: 'Back',
-        lastName: 'Wards',
-        role: 'teacher',
-        startedOn: '2026-11-02',
-        leftOn: '2026-11-01',
+        staffId: SEED.staff.secretary,
+        startedOn: '2030-11-02',
+        leftOn: '2030-11-01',
       })
       .catch((e: unknown) => e)
-    expect(asDbError(err)?.constraint).toBe('staff_left_on_check')
+    expect(asDbError(err)?.constraint).toBe('staff_employments_left_on_check')
+  })
+
+  it('allow only one open period per member', async () => {
+    const err = await db
+      .insert(staffEmployments)
+      .values({ staffId: SEED.staff.secretary, startedOn: '2030-01-01' })
+      .catch((e: unknown) => e)
+    expect(asDbError(err)?.constraint).toBe('staff_employments_one_open_key')
+  })
+})
+
+/**
+ * Bea taught a class all last year (2025-26, which ended 31 August) and has
+ * one this year. Her leaving date is only recorded in November, back-dated to
+ * 20 August: before last year ended.
+ */
+describe('a leaving date recorded after a past year has ended', () => {
+  let beaId: string
+  let lastYearClass: string
+  let thisYearClass: string
+  let unassigned: Awaited<ReturnType<typeof leave>>['unassigned']
+
+  beforeAll(async () => {
+    beaId = (await createStaff(newMember({ email: 'int.bea@test.hshb.local' })))
+      .id
+    ;[{ id: lastYearClass }, { id: thisYearClass }] = await db
+      .insert(classes)
+      .values([
+        {
+          name: 'Bea 2025',
+          yearGroup: 'Year 2',
+          teacherId: beaId,
+          academicYearId: SEED.years.prior,
+          active: false,
+        },
+        {
+          name: 'Bea 2026',
+          yearGroup: 'Year 3',
+          teacherId: beaId,
+          academicYearId: SEED.years.current,
+        },
+      ])
+      .returning({ id: classes.id })
+    unassigned = (await leave(beaId, '2026-08-20')).unassigned
+  })
+
+  it("keeps her as teacher of the finished year's class, which can't be edited any more", async () => {
+    expect(await teacherOf(lastYearClass)).toBe(beaId)
+  })
+
+  it("takes her off this year's class so it can be given to someone else", async () => {
+    expect(await teacherOf(thisYearClass)).toBeNull()
+    expect(unassigned).toEqual([{ id: thisYearClass, name: 'Bea 2026' }])
+  })
+})
+
+/**
+ * Nora gives notice in November that her last day is 20 July 2027, near the
+ * end of this academic year. She already has a class for next year.
+ */
+describe('a leaving date set in advance', () => {
+  const LAST_DAY = '2027-07-20'
+  let noraId: string
+  let thisYearClass: string
+  let nextYearClass: string
+  let unassigned: Awaited<ReturnType<typeof leave>>['unassigned']
+
+  beforeAll(async () => {
+    noraId = (
+      await createStaff(newMember({ email: 'int.nora@test.hshb.local' }))
+    ).id
+    ;[{ id: thisYearClass }, { id: nextYearClass }] = await db
+      .insert(classes)
+      .values([
+        {
+          name: 'Nora 2026',
+          yearGroup: 'Year 4',
+          teacherId: noraId,
+          academicYearId: SEED.years.current,
+        },
+        {
+          name: 'Nora 2027',
+          yearGroup: 'Year 5',
+          teacherId: noraId,
+          academicYearId: nextYearId,
+        },
+      ])
+      .returning({ id: classes.id })
+    unassigned = (await leave(noraId, LAST_DAY)).unassigned
+  })
+
+  it("keeps this year's class until she goes, and takes her off next year's", async () => {
+    expect(await teacherOf(thisYearClass)).toBe(noraId)
+    expect(await teacherOf(nextYearClass)).toBeNull()
+    expect(unassigned).toEqual([{ id: nextYearClass, name: 'Nora 2027' }])
+  })
+
+  it('leaves her current staff, in lists and HR compliance, until her last day', async () => {
+    expect((await getStaffById(noraId))?.left_on).toBe(LAST_DAY)
+    expect((await getTeachers(TODAY)).map((t) => t.id)).toContain(noraId)
+    expect((await getStaffPayrollList(TODAY)).map((s) => s.id)).toContain(
+      noraId,
+    )
+    expect((await getLeavers(TODAY)).map((l) => l.id)).not.toContain(noraId)
+    expect((await getLeavers(LAST_DAY)).map((l) => l.id)).not.toContain(noraId)
+  })
+
+  it('makes her a leaver from the day after it', async () => {
+    const after = '2027-07-21'
+    expect((await getTeachers(after)).map((t) => t.id)).not.toContain(noraId)
+    expect((await getStaffPayrollList(after)).map((s) => s.id)).not.toContain(
+      noraId,
+    )
+    expect((await getLeavers(after)).map((l) => l.id)).toContain(noraId)
+    expect(
+      (await getAllStaffWithClasses(after)).map((s) => s.id),
+    ).not.toContain(noraId)
+  })
+
+  it('lets her be signed in up to her last day, not after', async () => {
+    await expect(
+      signInStaff(noraId, TODAY, `${TODAY}T08:00:00Z`),
+    ).resolves.toMatchObject({ date: TODAY })
+    await expect(
+      signInStaff(noraId, LAST_DAY, `${LAST_DAY}T08:00:00Z`),
+    ).resolves.toMatchObject({ date: LAST_DAY })
+    await expect(
+      signInStaff(noraId, '2027-07-21', '2027-07-21T08:00:00Z'),
+    ).rejects.toThrow(
+      `This staff member left on ${LAST_DAY}, so nothing can be recorded for them after that.`,
+    )
+  })
+
+  it("can be given a class this year, but not in a year starting after she's gone", async () => {
+    await expect(
+      createClass({
+        name: 'Nora Extra',
+        year_group: 'Year 4',
+        academic_year_id: SEED.years.current,
+        teacher_id: noraId,
+      }),
+    ).resolves.toMatchObject({ teacher_id: noraId })
+    await expect(
+      createClass({
+        name: 'Nora Never',
+        year_group: 'Year 5',
+        academic_year_id: nextYearId,
+        teacher_id: noraId,
+      }),
+    ).rejects.toThrow(
+      `This teacher's last working day is ${LAST_DAY}, before this academic year starts, so a class in it cannot be given to them.`,
+    )
+    await expect(
+      updateClass(nextYearClass, { teacher_id: noraId }),
+    ).rejects.toThrow('before this academic year starts')
+  })
+
+  it("can't be moved before a day she was signed in", async () => {
+    await expect(leave(noraId, '2026-11-29')).rejects.toThrow(
+      'They were signed in on 2026-11-30, which would fall outside their employment.',
+    )
+  })
+
+  it('can be withdrawn, leaving her classes as they are', async () => {
+    const period = await latestPeriod(noraId)
+    const change = await updateEmployment({
+      employmentId: period.id,
+      startedOn: period.started_on,
+      leftOn: null,
+      today: TODAY,
+      actorId: SEED.staff.admin,
+    })
+    expect(change).toMatchObject({
+      before: { left_on: LAST_DAY },
+      after: { left_on: null },
+      unassigned: [],
+      leavingDate: null,
+    })
+    expect((await getStaffById(noraId))?.left_on).toBeNull()
+    expect(await teacherOf(thisYearClass)).toBe(noraId)
+  })
+})
+
+/**
+ * Rita teaches until 30 September, is away in October and comes back on
+ * 2 November.
+ */
+describe('a teacher who leaves and comes back', () => {
+  const LEFT = '2026-09-30'
+  const BACK = '2026-11-02'
+  const AWAY = '2026-10-15'
+  let ritaId: string
+  let returnId: string
+
+  beforeAll(async () => {
+    ritaId = (
+      await createStaff(newMember({ email: 'int.rita@test.hshb.local' }))
+    ).id
+    await signInStaff(ritaId, '2026-09-07', '2026-09-07T08:00:00Z')
+    await leave(ritaId, LEFT)
+    returnId = (
+      await addEmployment({
+        staffId: ritaId,
+        startedOn: BACK,
+        actorId: SEED.staff.admin,
+      })
+    ).employmentId
+  })
+
+  it('keeps both periods, and shows the current one', async () => {
+    expect(await getStaffEmployments(ritaId)).toEqual([
+      { id: expect.any(String), started_on: '2024-09-01', left_on: LEFT },
+      { id: returnId, started_on: BACK, left_on: null },
+    ])
+    expect(await getStaffById(ritaId)).toMatchObject({
+      started_on: BACK,
+      left_on: null,
+    })
+  })
+
+  it('is left off sign-in sheets and reports while away, and back on from her return', async () => {
+    expect(await workingIds(AWAY, AWAY)).not.toContain(ritaId)
+    expect(await workingIds(LEFT, LEFT)).toContain(ritaId)
+    expect(await workingIds(BACK, BACK)).toContain(ritaId)
+
+    const term = await getStaffWorkingBetween('2026-09-01', '2026-11-30')
+    expect(term.find((s) => s.id === ritaId)?.employments).toEqual([
+      { started_on: '2024-09-01', left_on: LEFT },
+      { started_on: BACK, left_on: null },
+    ])
+  })
+
+  it("can't be signed in while away", async () => {
+    await expect(
+      signInStaff(ritaId, AWAY, `${AWAY}T08:00:00Z`),
+    ).rejects.toThrow(
+      `This staff member wasn't working here on ${AWAY}: it falls between their employment periods.`,
+    )
+    await expect(
+      signInStaff(ritaId, BACK, `${BACK}T08:00:00Z`),
+    ).resolves.toMatchObject({ date: BACK })
+  })
+
+  it('is current staff again: not a leaver, and can be given a class', async () => {
+    expect((await getTeachers(TODAY)).map((t) => t.id)).toContain(ritaId)
+    expect((await getLeavers(TODAY)).map((l) => l.id)).not.toContain(ritaId)
+    expect(
+      (await getLeaversPastRetention('2040-01-01')).map((l) => l.id),
+    ).not.toContain(ritaId)
+    await expect(
+      createClass({
+        name: 'Rita Returns',
+        year_group: 'Year 6',
+        academic_year_id: SEED.years.current,
+        teacher_id: ritaId,
+      }),
+    ).resolves.toMatchObject({ teacher_id: ritaId })
+  })
+
+  it("refuses a second return while she's employed, and periods that overlap or leave an earlier one open", async () => {
+    await expect(
+      addEmployment({
+        staffId: ritaId,
+        startedOn: '2027-01-04',
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow(
+      'They are still employed. Give them a last working day before adding a return.',
+    )
+
+    const [first] = await getStaffEmployments(ritaId)
+    await expect(
+      updateEmployment({
+        employmentId: first.id,
+        startedOn: first.started_on,
+        leftOn: '2026-11-05',
+        today: TODAY,
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow(
+      "Employment periods can't overlap: one ends on 2026-11-05 and the next starts on 2026-11-02.",
+    )
+    await expect(
+      updateEmployment({
+        employmentId: first.id,
+        startedOn: first.started_on,
+        leftOn: null,
+        today: TODAY,
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow('Only the latest employment can be open')
+    expect((await getStaffEmployments(ritaId))[0].left_on).toBe(LEFT)
+  })
+
+  it("won't remove a period with a day she was signed in", async () => {
+    await expect(
+      deleteEmployment({
+        employmentId: returnId,
+        today: TODAY,
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow(
+      `They were signed in on ${BACK}, which would fall outside their employment.`,
+    )
+    expect(await getStaffEmployments(ritaId)).toHaveLength(2)
+  })
+})
+
+/** Dee's return is entered by mistake, then removed. */
+describe('removing a return entered by mistake', () => {
+  let deeId: string
+  let classId: string
+  let change: Awaited<ReturnType<typeof deleteEmployment>>
+
+  beforeAll(async () => {
+    deeId = (await createStaff(newMember({ email: 'int.dee@test.hshb.local' })))
+      .id
+    await leave(deeId, '2026-10-31')
+    const { employmentId } = await addEmployment({
+      staffId: deeId,
+      startedOn: '2027-01-04',
+      actorId: SEED.staff.admin,
+    })
+    classId = (
+      await createClass({
+        name: 'Dee Class',
+        year_group: 'Year 1',
+        academic_year_id: SEED.years.current,
+        teacher_id: deeId,
+      })
+    ).id
+    change = await deleteEmployment({
+      employmentId,
+      today: TODAY,
+      actorId: SEED.staff.admin,
+    })
+  })
+
+  it('makes her a leaver again, taking her off the class given in the meantime', async () => {
+    expect(await getStaffById(deeId)).toMatchObject({ left_on: '2026-10-31' })
+    expect((await getLeavers(TODAY)).map((l) => l.id)).toContain(deeId)
+    expect(await teacherOf(classId)).toBeNull()
+    expect(change).toMatchObject({
+      before: { started_on: '2027-01-04', left_on: null },
+      after: null,
+      unassigned: [{ id: classId, name: 'Dee Class' }],
+      leavingDate: '2026-10-31',
+    })
+  })
+
+  it("won't remove her only remaining period", async () => {
+    const [only] = await getStaffEmployments(deeId)
+    await expect(
+      deleteEmployment({
+        employmentId: only.id,
+        today: TODAY,
+        actorId: SEED.staff.admin,
+      }),
+    ).rejects.toThrow(
+      "A staff member's only employment period can't be removed.",
+    )
   })
 })

@@ -80,6 +80,18 @@ describe('signIn callback', () => {
     expect(result).toBe(false)
   })
 
+  it('lets someone serving notice sign in until their last day', async () => {
+    vi.mocked(getStaffByEmail).mockResolvedValue({
+      id: 'staff-1',
+      role: 'teacher',
+      left_on: '2999-07-20',
+    } as any)
+    const result = await capturedConfig.callbacks.signIn({
+      user: { email: 'teacher@school.com' },
+    })
+    expect(result).toBe(true)
+  })
+
   it('returns false when user email is not in staff table', async () => {
     vi.mocked(getStaffByEmail).mockResolvedValue(null)
     const result = await capturedConfig.callbacks.signIn({
@@ -168,6 +180,18 @@ describe('jwt callback', () => {
       token: { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 },
     })
     expect(result).toBeNull()
+  })
+
+  it('keeps the session of someone with a leaving date still to come', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      id: 'staff-2',
+      role: 'teacher',
+      left_on: '2999-07-20',
+    } as any)
+    const result = await capturedConfig.callbacks.jwt({
+      token: { role: 'teacher', staffId: 'staff-2', staffCheckedAt: 0 },
+    })
+    expect(result).toMatchObject({ staffId: 'staff-2', role: 'teacher' })
   })
 
   it('keeps the session, unchanged, when the recheck lookup fails', async () => {

@@ -29,11 +29,14 @@ export type StaffPayrollListItem = {
 }
 
 // Payroll rows are lazy (decision 14), so the list starts from staff and
-// attaches a record where one exists. Leavers are left out: their records are
-// kept, but they no longer count towards compliance.
-export async function getStaffPayrollList(): Promise<StaffPayrollListItem[]> {
+// attaches a record where one exists. Staff who have left by `today` are left
+// out: their records are kept, but they no longer count towards compliance.
+// Someone serving notice still counts until they go.
+export async function getStaffPayrollList(
+  today: string,
+): Promise<StaffPayrollListItem[]> {
   const rows = await db.query.staff.findMany({
-    where: isCurrentStaff,
+    where: isCurrentStaff(today),
     columns: {
       id: true,
       title: true,

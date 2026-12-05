@@ -22,12 +22,28 @@ export {
   getTeachers,
   createStaff,
   updateStaff,
-  markStaffLeaver,
   getLeavers,
   getLeaversPastRetention,
   getStaffWorkingBetween,
 } from './staff'
-export type { Leaver, LeaverPastRetention, UnassignedClass } from './staff'
+export type {
+  Leaver,
+  LeaverPastRetention,
+  StaffInput,
+  StaffMember,
+  StaffMemberWithEmployments,
+} from './staff'
+export {
+  getStaffEmployments,
+  updateEmployment,
+  addEmployment,
+  deleteEmployment,
+} from './staff-employment'
+export type {
+  Employment,
+  EmploymentChange,
+  UnassignedClass,
+} from './staff-employment'
 export {
   getAllStudents,
   getStudentsForList,

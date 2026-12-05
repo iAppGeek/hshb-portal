@@ -26,7 +26,7 @@ export default async function LeaversList({
 }: {
   today: string
 }): Promise<React.ReactElement | null> {
-  const leavers = await getLeavers()
+  const leavers = await getLeavers(today)
   if (leavers.length === 0) return null
 
   function keptUntil(leaver: Leaver): string {

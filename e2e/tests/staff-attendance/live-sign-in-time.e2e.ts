@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { test, expect } from '../../fixtures/index'
 import { loadWithFreshData } from '../../fixtures/loadWithFreshData'
-import { deleteStaffByEmail, insertRow } from '../../fixtures/seed'
+import { deleteStaffByEmail, insertStaff } from '../../fixtures/seed'
 
 // The reception tablet: an admin keeps today's sheet open while staff arrive.
 test.use({ storageState: 'e2e/.auth/admin.json' })
@@ -43,13 +43,12 @@ test.describe('Staff sign-in time', () => {
     staffEmail = `e2e.signin.${suffix.toLowerCase()}@test.hshb.local`
     lastName = `E2ESignIn${suffix}`
 
-    await insertRow('staff', {
+    await insertStaff({
       title: 'Ms',
       first_name: 'Signin',
       last_name: lastName,
       email: staffEmail,
       role: 'teacher',
-      started_on: '2020-09-01',
     })
 
     await page.clock.install()

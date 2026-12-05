@@ -20,7 +20,7 @@ afterAll(async () => {
 
 describe('staff payroll', () => {
   it('lists every member with their payroll record, or null', async () => {
-    const list = await getStaffPayrollList()
+    const list = await getStaffPayrollList('2026-11-30')
     expect(list).toHaveLength(5)
     const tom = list.find((s) => s.id === SEED.staff.teacher)
     expect(tom).toMatchObject({

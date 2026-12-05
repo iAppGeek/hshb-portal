@@ -14,6 +14,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 
 vi.mock('@/db', () => ({
   getStaffById: vi.fn(),
+  getStaffEmployments: vi.fn(),
 }))
 
 vi.mock('../../StaffForm', () => ({
@@ -30,27 +31,30 @@ vi.mock('../../StaffForm', () => ({
 
 vi.mock('../../actions', () => ({ saveStaffAction: vi.fn() }))
 
-vi.mock('./StaffLeaverSection', () => ({
+vi.mock('./EmploymentSection', () => ({
   default: ({
     staffId,
-    startedOn,
+    periods,
     today,
+    isSelf,
   }: {
     staffId: string
-    startedOn: string
+    periods: { id: string }[]
     today: string
+    isSelf: boolean
   }) => (
     <div
-      data-testid="leaver-section"
+      data-testid="employment-section"
       data-staff-id={staffId}
-      data-started-on={startedOn}
+      data-periods={periods.map((p) => p.id).join(',')}
       data-today={today}
+      data-is-self={String(isSelf)}
     />
   ),
 }))
 
 import { auth } from '@/auth'
-import { getStaffById } from '@/db'
+import { getStaffById, getStaffEmployments } from '@/db'
 
 import EditStaffPage from './page'
 
@@ -71,6 +75,9 @@ const mockStaff = {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getStaffById).mockResolvedValue(mockStaff as any)
+  vi.mocked(getStaffEmployments).mockResolvedValue([
+    { id: 'emp-1', started_on: '2024-09-01', left_on: null },
+  ])
 })
 
 const params = Promise.resolve({ id: 'staff-1' })
@@ -125,24 +132,26 @@ describe('EditStaffPage', () => {
     expect(screen.getByText('StaffForm:Smith,Alice')).toBeTruthy()
   })
 
-  it('offers to mark a current staff member as a leaver', async () => {
+  it("shows another member's employment periods for editing", async () => {
     vi.mocked(auth).mockResolvedValue({
       user: { role: 'admin', staffId: 'staff-9' },
     } as any)
 
     render(await EditStaffPage({ params }))
 
-    const section = screen.getByTestId('leaver-section')
+    const section = screen.getByTestId('employment-section')
     expect(section.dataset.staffId).toBe('staff-1')
+    expect(section.dataset.periods).toBe('emp-1')
     expect(section.dataset.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(section.dataset.startedOn).toBe('2024-09-01')
-    expect(screen.queryByText(/Last working day/)).not.toBeInTheDocument()
+    expect(section.dataset.isSelf).toBe('false')
+    expect(getStaffEmployments).toHaveBeenCalledWith('staff-1')
+    expect(screen.queryByTestId('leaving-notice')).not.toBeInTheDocument()
   })
 
   it('shows when a leaver left, with a link to their HR record for admins', async () => {
     vi.mocked(getStaffById).mockResolvedValue({
       ...mockStaff,
-      left_on: '2026-11-20',
+      left_on: '2020-11-20',
     } as any)
     vi.mocked(auth).mockResolvedValue({
       user: { role: 'admin', staffId: 'staff-9' },
@@ -150,24 +159,38 @@ describe('EditStaffPage', () => {
 
     render(await EditStaffPage({ params }))
 
-    expect(screen.getByText('Last working day 20/11/2026')).toBeInTheDocument()
+    const notice = screen.getByTestId('leaving-notice')
+    expect(notice).toHaveTextContent('Left')
+    expect(notice).toHaveTextContent('Last working day 20/11/2020')
     expect(screen.getByRole('link', { name: 'HR record' })).toHaveAttribute(
       'href',
       '/hr/staff/staff-1',
     )
-    expect(screen.queryByTestId('leaver-section')).not.toBeInTheDocument()
   })
 
-  it('does not let an admin mark themselves as a leaver', async () => {
+  it('says someone serving notice is leaving, not left', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      ...mockStaff,
+      left_on: '2999-07-20',
+    } as any)
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-9' },
+    } as any)
+
+    render(await EditStaffPage({ params }))
+
+    const notice = screen.getByTestId('leaving-notice')
+    expect(notice).toHaveTextContent('Leaving')
+    expect(notice).not.toHaveTextContent(/^Left/)
+  })
+
+  it("shows an admin's own employment read-only", async () => {
     vi.mocked(auth).mockResolvedValue({
       user: { role: 'admin', staffId: 'staff-1' },
     } as any)
 
     render(await EditStaffPage({ params }))
 
-    expect(screen.queryByTestId('leaver-section')).not.toBeInTheDocument()
-    expect(
-      screen.getByText('To mark yourself as a leaver, ask another admin.'),
-    ).toBeInTheDocument()
+    expect(screen.getByTestId('employment-section').dataset.isSelf).toBe('true')
   })
 })

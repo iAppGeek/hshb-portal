@@ -390,10 +390,10 @@ type ClassInsert = {
   active?: boolean
 }
 
-/** Throws if the teacher has left. */
+/** Throws if the teacher has left, or leaves before the class's year starts. */
 export async function createClass(data: ClassInsert): Promise<Snake<Class>> {
   return db.transaction(async (tx) => {
-    await assertCanBeGivenClass(tx, data.teacher_id)
+    await assertCanBeGivenClass(tx, data.teacher_id, data.academic_year_id)
     const [row] = await tx.insert(classes).values(toCamel(data)).returning()
     return toSnake(row)
   })
@@ -409,8 +409,14 @@ export async function updateClass(
   if ('academic_year_id' in data)
     throw new DbError("A class's academic year cannot be changed")
   await db.transaction(async (tx) => {
-    if (data.teacher_id !== undefined)
-      await assertCanBeGivenClass(tx, data.teacher_id)
+    if (data.teacher_id !== undefined) {
+      const [cls] = await tx
+        .select({ academicYearId: classes.academicYearId })
+        .from(classes)
+        .where(eq(classes.id, id))
+      if (cls)
+        await assertCanBeGivenClass(tx, data.teacher_id, cls.academicYearId)
+    }
     await tx.update(classes).set(toCamel(data)).where(eq(classes.id, id))
   })
 }
@@ -546,7 +552,11 @@ export async function migrateClass({
         if (targetStart !== null && current && targetStart < current.startDate)
           throw new DbError("Students can't be moved into a past academic year")
 
-        await assertCanBeGivenClass(tx, newClass.teacher_id)
+        await assertCanBeGivenClass(
+          tx,
+          newClass.teacher_id,
+          newClass.academic_year_id,
+        )
         const [created] = await tx
           .insert(classes)
           .values({

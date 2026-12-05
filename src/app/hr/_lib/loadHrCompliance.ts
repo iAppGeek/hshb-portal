@@ -20,7 +20,7 @@ export type HrCompliance = {
 /** Staff with their HR records, the current school year and the summary. */
 export async function loadHrCompliance(today: string): Promise<HrCompliance> {
   const [staff, years] = await Promise.all([
-    getStaffPayrollList(),
+    getStaffPayrollList(today),
     getAcademicYears(),
   ])
   const year = years.find((y) => y.is_current) ?? null

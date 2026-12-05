@@ -108,6 +108,16 @@ describe('getActor with verifyStaff', () => {
     await expect(getActor({ verifyStaff: true })).resolves.toBeNull()
   })
 
+  it('returns the actor for someone with a leaving date still to come', async () => {
+    vi.mocked(getStaffById).mockResolvedValue({
+      left_on: '2999-07-20',
+    } as never)
+
+    await expect(getActor({ verifyStaff: true })).resolves.toMatchObject({
+      staffId: 'staff-1',
+    })
+  })
+
   it('returns null when the staff record is gone', async () => {
     vi.mocked(getStaffById).mockResolvedValue(null)
 

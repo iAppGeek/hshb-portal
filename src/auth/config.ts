@@ -5,7 +5,9 @@ import MicrosoftEntraID from 'next-auth/providers/microsoft-entra-id'
 
 import { getStaffByEmail, getStaffById } from '@/db'
 import { env } from '@/env.server'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { logError } from '@/lib/log'
+import { hasLeft } from '@/lib/staffLeavers'
 import { StaffRole } from '@/types/next-auth'
 
 /**
@@ -30,7 +32,7 @@ if (env.E2E_TEST && env.NODE_ENV !== 'production') {
       async authorize(credentials) {
         if (credentials?.password !== env.E2E_TEST_SECRET) return null
         const staff = await getStaffByEmail(credentials.email as string)
-        if (!staff || staff.left_on !== null) return null
+        if (!staff || hasLeft(staff.left_on, todayInSchoolTz())) return null
         return {
           id: staff.id,
           email: staff.email,
@@ -47,7 +49,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user }) {
       if (!user.email) return false
       const staff = await getStaffByEmail(user.email)
-      return staff !== null && staff.left_on === null
+      return staff !== null && !hasLeft(staff.left_on, todayInSchoolTz())
     },
     async jwt({ token, user }) {
       // user is only present on first sign-in
@@ -76,8 +78,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         logError('auth.staff-recheck', err)
         return token
       }
-      // Returning null ends the session.
-      if (!staff || staff.left_on !== null) return null
+      // Returning null ends the session: someone given a leaving date keeps
+      // theirs until the day after it.
+      if (!staff || hasLeft(staff.left_on, todayInSchoolTz())) return null
       token.role = staff.role as StaffRole
       token.staffCheckedAt = Date.now()
       return token

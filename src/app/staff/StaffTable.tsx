@@ -9,6 +9,7 @@ import { rowLink } from '@/lib/grid/styles'
 import { formatCalendarDate } from '@/lib/datetime'
 import { canSeeAllData } from '@/lib/permissions'
 import { roleLabels } from '@/lib/roleLabels'
+import { hasLeft } from '@/lib/staffLeavers'
 import type { StaffRole } from '@/types/next-auth'
 
 export type StaffMember = Awaited<
@@ -22,16 +23,19 @@ type Props = {
   canEdit: boolean
   canSeeContact: boolean
   role: StaffRole
+  /** Today in the school's timezone: tells a leaver from someone serving notice. */
+  today: string
 }
 
 function classesOf(member: StaffMember): StaffClass[] {
   return sortClasses((member.classes as StaffClass[] | null) ?? [])
 }
 
-function leftText(member: StaffMember): string | null {
-  return member.left_on === null
-    ? null
-    : `Left ${formatCalendarDate(member.left_on)}`
+/** "Left …" for a leaver, "Leaving …" for someone serving notice. */
+function leavingText(member: StaffMember, today: string): string | null {
+  if (member.left_on === null) return null
+  const verb = hasLeft(member.left_on, today) ? 'Left' : 'Leaving'
+  return `${verb} ${formatCalendarDate(member.left_on)}`
 }
 
 function classesText(member: StaffMember): string {
@@ -51,6 +55,7 @@ export default function StaffTable({
   canEdit,
   canSeeContact,
   role,
+  today,
 }: Props): ReactElement {
   const showDisabled = canEdit === false && canSeeAllData(role)
   const showActions = canEdit || canSeeAllData(role)
@@ -134,10 +139,9 @@ export default function StaffTable({
       ? [
           {
             id: 'left',
-            header: 'Left',
+            header: 'Leaving',
             className: 'whitespace-nowrap',
-            cell: (m: StaffMember) =>
-              m.left_on === null ? '—' : formatCalendarDate(m.left_on),
+            cell: (m: StaffMember) => leavingText(m, today) ?? '—',
           },
         ]
       : []),
@@ -157,7 +161,7 @@ export default function StaffTable({
       </a>,
       classesText(m),
       roomText(m),
-      ...(m.left_on === null ? [] : [leftText(m)]),
+      ...(m.left_on === null ? [] : [leavingText(m, today)]),
       ...(canSeeContact
         ? [
             m.contact_number ? (

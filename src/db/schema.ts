@@ -103,24 +103,54 @@ export const staff = pgTable(
     displayName: text(),
     personalEmail: text(),
     title: text().default('Ms').notNull(),
-    // The leaver's last working day; null while they still work here. A
-    // leaver can't sign in and drops off current lists, but their history and
-    // HR record are kept until the retention period has passed.
-    leftOn: date(),
-    // The first working day. Lists for an earlier date leave them out, and
-    // nothing can be recorded against them before it.
-    startedOn: date().notNull(),
   },
   (t) => [
     unique('staff_email_key').on(t.email),
     check(
-      'staff_left_on_check',
-      sql`${t.leftOn} IS NULL OR ${t.leftOn} >= ${t.startedOn}`,
-    ),
-    check(
       'staff_role_check',
       sql`${t.role} = ANY (ARRAY['teacher'::text, 'admin'::text, 'headteacher'::text, 'secretary'::text])`,
     ),
+  ],
+).enableRLS()
+
+/**
+ * The periods a staff member worked here: someone who leaves and comes back
+ * has two. Periods don't overlap, and only the latest can be open (no
+ * leaving date); src/db/staff-employment.ts checks both on every change. A
+ * leaving date may be in the future, for someone who has given notice: they
+ * stay current staff until the day after it.
+ */
+export const staffEmployments = pgTable(
+  'staff_employments',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    staffId: uuid().notNull(),
+    /** The first working day of the period. */
+    startedOn: date().notNull(),
+    /** The last working day; null while the period is open. */
+    leftOn: date(),
+    createdAt: timestamptz()
+      .default(sql`now()`)
+      .notNull(),
+  },
+  (t) => [
+    index('staff_employments_staff_id_idx').using(
+      'btree',
+      t.staffId,
+      t.startedOn,
+    ),
+    uniqueIndex('staff_employments_one_open_key')
+      .on(t.staffId)
+      .where(sql`${t.leftOn} IS NULL`),
+    check(
+      'staff_employments_left_on_check',
+      sql`${t.leftOn} IS NULL OR ${t.leftOn} >= ${t.startedOn}`,
+    ),
+    foreignKey({
+      name: 'staff_employments_staff_id_fkey',
+      columns: [t.staffId],
+      foreignColumns: [staff.id],
+    }).onDelete('cascade'),
   ],
 ).enableRLS()
 
@@ -1019,6 +1049,7 @@ export const academicYearsRelations = relations(academicYears, ({ many }) => ({
 
 export const staffRelations = relations(staff, ({ one, many }) => ({
   classes: many(classes),
+  employments: many(staffEmployments),
   attendanceRecorded: many(attendance),
   auditLog: many(auditLog),
   incidentsCreated: many(incidents, { relationName: 'incidentCreatedBy' }),
@@ -1262,6 +1293,16 @@ export const registrationSubmissionContactsRelations = relations(
   }),
 )
 
+export const staffEmploymentsRelations = relations(
+  staffEmployments,
+  ({ one }) => ({
+    staff: one(staff, {
+      fields: [staffEmployments.staffId],
+      references: [staff.id],
+    }),
+  }),
+)
+
 export const staffAttendanceRelations = relations(
   staffAttendance,
   ({ one }) => ({
@@ -1332,6 +1373,7 @@ export type AcademicYear = typeof academicYears.$inferSelect
 export type NewAcademicYear = typeof academicYears.$inferInsert
 export type Staff = typeof staff.$inferSelect
 export type NewStaff = typeof staff.$inferInsert
+export type StaffEmployment = typeof staffEmployments.$inferSelect
 export type Guardian = typeof guardians.$inferSelect
 export type NewGuardian = typeof guardians.$inferInsert
 export type Student = typeof students.$inferSelect

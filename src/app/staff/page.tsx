@@ -6,6 +6,7 @@ import EmailDropdown from '@/clientComponents/EmailDropdown'
 import PermissionedLink from '@/components/PermissionedLink'
 import { getAllStaffWithClasses } from '@/db'
 import { compareClasses, sortClasses, type SortableClass } from '@/lib/classes'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { mailtoWithBcc, staffEmailsForMailto } from '@/lib/mailto'
 import {
   canEditStaff,
@@ -14,6 +15,7 @@ import {
   canSeeAllData,
   TEACHING_ROLES,
 } from '@/lib/permissions'
+import { hasLeft } from '@/lib/staffLeavers'
 import type { StaffRole } from '@/types/next-auth'
 
 import EmptyState from '../_components/EmptyState'
@@ -37,7 +39,8 @@ export default async function StaffPage({
   const canCreate = canCreateStaff(role)
   const canSeeContact = canSeeStaffContact(role)
 
-  const staffRaw = await getAllStaffWithClasses(showLeavers)
+  const today = todayInSchoolTz()
+  const staffRaw = await getAllStaffWithClasses(today, showLeavers)
 
   const firstClass = (
     member: (typeof staffRaw)[number],
@@ -47,8 +50,9 @@ export default async function StaffPage({
     compareClasses(firstClass(a), firstClass(b)),
   )
 
-  // Leavers are listed with "Show leavers" but never emailed.
-  const currentStaff = staff.filter((m) => m.left_on === null)
+  // Leavers are listed with "Show leavers" but never emailed. Someone serving
+  // notice still is.
+  const currentStaff = staff.filter((m) => !hasLeft(m.left_on, today))
   const teachingMembers = currentStaff.filter((m) =>
     TEACHING_ROLES.includes(m.role as StaffRole),
   )
@@ -120,6 +124,7 @@ export default async function StaffPage({
           canEdit={canEdit}
           canSeeContact={canSeeContact}
           role={role}
+          today={today}
         />
       )}
     </>
