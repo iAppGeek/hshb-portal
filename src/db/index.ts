@@ -249,3 +249,20 @@ export {
   getProgressClass,
 } from './progress-rules'
 export type { ProgressClass, RosterStudent } from './progress-rules'
+export {
+  getBehaviourCategories,
+  createBehaviourCategory,
+  updateBehaviourCategory,
+  setBehaviourCategoryActive,
+  deleteBehaviourCategory,
+  getProgressSkills,
+  createProgressSkill,
+  updateProgressSkill,
+  setProgressSkillActive,
+  deleteProgressSkill,
+} from './progress-settings'
+export type {
+  BehaviourCategoryRow,
+  ProgressSkillRow,
+  Change,
+} from './progress-settings'
