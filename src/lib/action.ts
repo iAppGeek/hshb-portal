@@ -52,7 +52,27 @@ export class ActionError extends Error {
   }
 }
 
-type AuditOptions<TInput, TResult> = {
+/** One audit row, as the `entries` form of `audit` returns it. */
+export type AuditRow = {
+  action: AuditAction
+  entity: string
+  entityId?: string
+  details?: Record<string, unknown>
+}
+
+/**
+ * A bulk save writes one audit row per row it changed (so each row's history
+ * is a simple lookup), and none for rows left as they were.
+ */
+type AuditEntriesOptions<TInput, TResult> = {
+  entries: (result: TResult, input: TInput) => AuditRow[]
+}
+
+type AuditOptions<TInput, TResult> =
+  SingleAuditOptions<TInput, TResult> | AuditEntriesOptions<TInput, TResult>
+
+type SingleAuditOptions<TInput, TResult> = {
+  entries?: never
   entity: string
   /**
    * A function when the name depends on what happened — an upsert records
@@ -74,7 +94,10 @@ type BaseRunActionOptions<TInput, TResult, TActor extends Actor | null> = {
   formData: FormData
   /** Domain logic. Throw to report a DB/user error; return to succeed. */
   run: (input: TInput, ctx: ActionContext<TActor>) => Promise<TResult>
-  /** Written after `run` resolves. `details` defaults to `input` (redacted). */
+  /**
+   * Written after `run` resolves. `details` defaults to `input` (redacted).
+   * With `entries`, one row per element instead.
+   */
   audit?: AuditOptions<TInput, TResult>
   /**
    * Evaluated after audit; the notification goes to admins other than the
@@ -224,7 +247,11 @@ export async function runAction<TInput = undefined, TResult = void>(
     return { error: getUserFriendlyDbError(err, opts.fallbackError) }
   }
 
-  if (opts.audit) {
+  if (opts.audit?.entries) {
+    for (const row of opts.audit.entries(result, input)) {
+      logAuditEvent({ staffId: actor?.staffId ?? null, ...row })
+    }
+  } else if (opts.audit) {
     const { entity, action, entityId, details, redact } = opts.audit
     const raw = details?.(result, input) ?? (input as unknown)
     const isRecord = typeof raw === 'object' && raw !== null
