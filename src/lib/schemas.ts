@@ -7,6 +7,8 @@ import {
   BEHAVIOUR_KINDS,
   GRADING_SCALES,
   NOTE_KINDS,
+  POINT_NOTE_MAX,
+  PROGRESS_TEXT_MAX,
   SKILL_KINDS,
 } from './progress'
 
@@ -859,6 +861,12 @@ export const staffReturnSchema = z.object({ started_on: isoDate })
 
 // ─── Student progress ─────────────────────────────────────────────────────────
 
+/**
+ * Any 8-4-4-4-12 hex id, as `isUuid` checks: `uuid` (RFC version bits) would
+ * refuse the deterministic seed ids the local and test data use.
+ */
+const id = z.guid()
+
 const sortOrder = z.coerce
   .number()
   .int('Order must be a whole number')
@@ -879,9 +887,6 @@ export const progressSkillSchema = z.object({
   sort_order: sortOrder,
 })
 
-export const POINT_NOTE_MAX = 500
-export const PROGRESS_TEXT_MAX = 2000
-
 /** A point's optional note: trimmed, empty becomes null. */
 const pointNote = z
   .string()
@@ -901,16 +906,16 @@ const gradeComment = z
   .default(null)
 
 export const awardPointsSchema = z.object({
-  class_id: uuid,
-  student_ids: z.array(uuid).min(1, 'Choose at least one student'),
+  class_id: id,
+  student_ids: z.array(id).min(1, 'Choose at least one student'),
   occurred_on: isoDate,
-  category_id: uuid,
+  category_id: id,
   note: pointNote,
 })
 
 export const updatePointSchema = z.object({
   occurred_on: isoDate,
-  category_id: uuid,
+  category_id: id,
   note: pointNote,
 })
 
@@ -919,9 +924,9 @@ const gradeValue = z.coerce
   .int('Choose a grade')
 
 export const recordGradeSchema = z.object({
-  class_id: uuid,
-  student_id: uuid,
-  skill_id: uuid,
+  class_id: id,
+  student_id: id,
+  skill_id: id,
   assessed_on: isoDate,
   grade: gradeValue,
   comment: gradeComment,
@@ -939,8 +944,8 @@ const noteBody = requiredString.max(
 )
 
 export const addNoteSchema = z.object({
-  class_id: uuid,
-  student_id: uuid,
+  class_id: id,
+  student_id: id,
   noted_on: isoDate,
   kind: z.enum(NOTE_KINDS),
   body: noteBody,

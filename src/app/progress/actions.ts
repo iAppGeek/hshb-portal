@@ -243,7 +243,7 @@ export async function deleteEntryAction(
   }).then((r) => (r && 'data' in r ? { data: { id: r.data.row.id } } : r))
 }
 
-const undoIds = z.array(z.string().uuid()).min(1).max(200)
+const undoIds = z.array(z.guid()).min(1).max(200)
 
 /**
  * Takes back entries just added (within 5 minutes), by whoever added them or

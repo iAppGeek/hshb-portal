@@ -31,6 +31,10 @@ export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
 export const POINT_SOURCES = ['portal', 'classdojo'] as const
 export type PointSource = (typeof POINT_SOURCES)[number]
 
+/** Longest note on a point, and longest grade comment or note. */
+export const POINT_NOTE_MAX = 500
+export const PROGRESS_TEXT_MAX = 2000
+
 /** The sign a category gives its points. */
 export function pointValue(kind: BehaviourKind): 1 | -1 {
   return kind === 'positive' ? 1 : -1
