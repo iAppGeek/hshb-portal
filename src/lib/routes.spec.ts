@@ -15,6 +15,14 @@ describe('routeForPath', () => {
     expect(routeForPath('/financeX')).toBeUndefined()
   })
 
+  it('gives progress settings its own rule inside the open progress area', () => {
+    expect(routeForPath('/progress/abc')?.href).toBe('/progress')
+    expect(routeForPath('/progress/settings')?.href).toBe('/progress/settings')
+    expect(canAccessPath('/progress/abc', 'secretary')).toBe(true)
+    expect(canAccessPath('/progress/settings', 'teacher')).toBe(false)
+    expect(canAccessPath('/progress/settings', 'headteacher')).toBe(true)
+  })
+
   it('returns undefined for an unknown path', () => {
     expect(routeForPath('/unknown')).toBeUndefined()
   })

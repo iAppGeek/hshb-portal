@@ -22,6 +22,7 @@ import {
   InboxIcon,
   BanknotesIcon,
   IdentificationIcon,
+  ArrowTrendingUpIcon,
 } from '@heroicons/react/24/outline'
 
 import logo from '@/images/logo.png'
@@ -35,6 +36,7 @@ const ICONS: Record<IconName, React.ComponentType<{ className?: string }>> = {
   guardians: UserCircleIcon,
   classes: AcademicCapIcon,
   attendance: ClipboardDocumentCheckIcon,
+  progress: ArrowTrendingUpIcon,
   lessonPlans: DocumentTextIcon,
   clock: ClockIcon,
   incidents: ExclamationTriangleIcon,
