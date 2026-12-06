@@ -4,7 +4,10 @@ import { createAssessment, saveAssessmentResults } from './assessments'
 import { awardPoints } from './behaviour-points'
 import { saveHomeworkMarks, setHomework } from './homework'
 import { getProgressFeed } from './progress-feed'
-import { getClassProgressSummary } from './progress-summary'
+import {
+  getClassProgressSummary,
+  getProgressOverview,
+} from './progress-summary'
 import { recordGrade } from './skill-grades'
 import { addNote } from './student-notes'
 import { addTarget } from './student-targets'
@@ -166,6 +169,79 @@ describe('getClassProgressSummary', () => {
       last_test_percent: null,
       last_note: null,
     })
+  })
+})
+
+describe('getProgressOverview', () => {
+  it('counts what was recorded in each class of the year', async () => {
+    const rows = await getProgressOverview(
+      SEED.years.current,
+      '2026-09-01',
+      '2026-12-31',
+    )
+    expect(rows.map((r) => r.class_id).sort()).toEqual(
+      [SEED.classes.alpha, SEED.classes.beta, SEED.classes.gamma].sort(),
+    )
+    const alpha = rows.find((r) => r.class_id === SEED.classes.alpha)
+    expect(alpha).toMatchObject({
+      class_name: 'Alpha',
+      active: true,
+      students: 2,
+      positive: 3,
+      negative: 1,
+      homework_set: 3,
+      homework_marked: 3,
+      tests: 1,
+      // Alice has a grade, Bob does not.
+      graded_percent: 50,
+    })
+    expect(alpha?.teacher_name).toEqual(expect.any(String))
+    expect(typeof alpha?.last_entry_at).toBe('string')
+  })
+
+  it('keeps to the period', async () => {
+    const rows = await getProgressOverview(
+      SEED.years.current,
+      '2026-10-05',
+      '2026-10-12',
+    )
+    const alpha = rows.find((r) => r.class_id === SEED.classes.alpha)
+    expect(alpha).toMatchObject({
+      positive: 1,
+      negative: 1,
+      homework_set: 1,
+      homework_marked: 1,
+      tests: 0,
+      graded_percent: 0,
+    })
+  })
+
+  it('shows a class with nothing recorded', async () => {
+    const rows = await getProgressOverview(
+      SEED.years.current,
+      '2026-09-01',
+      '2026-12-31',
+    )
+    const gamma = rows.find((r) => r.class_id === SEED.classes.gamma)
+    expect(gamma).toMatchObject({
+      students: 0,
+      positive: 0,
+      negative: 0,
+      homework_set: 0,
+      homework_marked: 0,
+      tests: 0,
+      graded_percent: null,
+      last_entry_at: null,
+    })
+  })
+
+  it('has no classes for another year', async () => {
+    const rows = await getProgressOverview(
+      '05000000-0000-4000-8000-0000000000ff',
+      '2026-09-01',
+      '2026-12-31',
+    )
+    expect(rows).toEqual([])
   })
 })
 

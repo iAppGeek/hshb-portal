@@ -2,6 +2,7 @@ import 'server-only'
 
 import { sql } from 'drizzle-orm'
 
+import { sortClasses } from '@/lib/classes'
 import type { GradingScale } from '@/lib/progress'
 
 import { db } from './client'
@@ -142,4 +143,118 @@ export async function getClassProgressSummary(
     order by r.last_name, r.first_name, r.id
   `)
   return [...rows]
+}
+
+/** One class's row on the admin overview of a year's progress. */
+export type ProgressOverviewRow = {
+  class_id: string
+  class_name: string
+  year_group: string
+  teacher_name: string | null
+  active: boolean
+  students: number
+  positive: number
+  negative: number
+  homework_set: number
+  /** Of the homework set, how many have at least one mark. */
+  homework_marked: number
+  tests: number
+  /** Share of the period's students with a skill grade in the period, or null with no students. */
+  graded_percent: number | null
+  /** When anything was last recorded in the class, ever. */
+  last_entry_at: string | null
+}
+
+/**
+ * Every class of an academic year (open or not) with what was recorded in it
+ * between `from` and `to`, in the school's class order.
+ */
+export async function getProgressOverview(
+  yearId: string,
+  from: string,
+  to: string,
+): Promise<ProgressOverviewRow[]> {
+  const rows = await db.execute<ProgressOverviewRow>(sql`
+    select
+      c.id as class_id,
+      c.name as class_name,
+      c.year_group,
+      case when t.id is null then null
+        else t.first_name || ' ' || t.last_name end as teacher_name,
+      c.active,
+      st.students::int as students,
+      coalesce(p.positive, 0)::int as positive,
+      coalesce(p.negative, 0)::int as negative,
+      hw.set::int as homework_set,
+      hw.marked::int as homework_marked,
+      coalesce(a.tests, 0)::int as tests,
+      case when st.students = 0 then null
+        else round(coalesce(g.graded, 0) * 100.0 / st.students)::int end
+        as graded_percent,
+      l.last_entry_at
+    from classes c
+    left join staff t on t.id = c.teacher_id
+    left join lateral (
+      select count(distinct sc.student_id) as students
+      from student_classes sc
+      where sc.class_id = c.id
+        and sc.start_date <= ${to}
+        and (sc.end_date is null or sc.end_date > ${from})
+    ) st on true
+    left join lateral (
+      select
+        count(*) filter (where bp.value > 0) as positive,
+        count(*) filter (where bp.value < 0) as negative
+      from behaviour_points bp
+      where bp.class_id = c.id and bp.occurred_on between ${from} and ${to}
+    ) p on true
+    left join lateral (
+      select
+        count(*) as set,
+        count(*) filter (where exists (
+          select 1 from homework_records hr where hr.homework_id = h.id
+        )) as marked
+      from homework h
+      where h.class_id = c.id and h.due_on between ${from} and ${to}
+    ) hw on true
+    left join lateral (
+      select count(*) as tests
+      from assessments x
+      where x.class_id = c.id and x.held_on between ${from} and ${to}
+    ) a on true
+    left join lateral (
+      select count(distinct sg.student_id) as graded
+      from skill_grades sg
+      where sg.class_id = c.id
+        and sg.assessed_on between ${from} and ${to}
+        and sg.student_id in (
+          select sc.student_id from student_classes sc
+          where sc.class_id = c.id
+            and sc.start_date <= ${to}
+            and (sc.end_date is null or sc.end_date > ${from})
+        )
+    ) g on true
+    left join lateral (
+      select max(e.created_at) as last_entry_at
+      from (
+        select created_at from behaviour_points where class_id = c.id
+        union all select created_at from skill_grades where class_id = c.id
+        union all select created_at from student_notes where class_id = c.id
+        union all select created_at from student_targets where class_id = c.id
+        union all select r.created_at from homework_records r
+          join homework h2 on h2.id = r.homework_id where h2.class_id = c.id
+        union all select r.created_at from assessment_results r
+          join assessments a2 on a2.id = r.assessment_id
+          where a2.class_id = c.id
+      ) e
+    ) l on true
+    where c.academic_year_id = ${yearId}
+  `)
+  return sortClasses(
+    [...rows].map((row) => ({
+      name: row.class_name,
+      year_group: row.year_group,
+      row,
+    })),
+  ).map((keyed) => keyed.row)
 }

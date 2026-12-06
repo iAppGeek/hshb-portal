@@ -351,5 +351,12 @@ export type {
   AssessmentSheet,
   ResultInput,
 } from './assessments'
-export { getClassProgressSummary } from './progress-summary'
-export type { ClassSummaryRow, SummaryGrade } from './progress-summary'
+export {
+  getClassProgressSummary,
+  getProgressOverview,
+} from './progress-summary'
+export type {
+  ClassSummaryRow,
+  ProgressOverviewRow,
+  SummaryGrade,
+} from './progress-summary'
