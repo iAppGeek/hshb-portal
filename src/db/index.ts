@@ -266,3 +266,21 @@ export type {
   ProgressSkillRow,
   Change,
 } from './progress-settings'
+export {
+  awardPoints,
+  getPointById,
+  updatePoint,
+  deletePoint,
+  getPointTotalsForDate,
+} from './behaviour-points'
+export type { PointRow, PointTotals } from './behaviour-points'
+export {
+  recordGrade,
+  getGradeById,
+  updateGrade,
+  deleteGrade,
+  getLatestGrades,
+} from './skill-grades'
+export type { GradeRow, SkillGradeSummary } from './skill-grades'
+export { addNote, getNoteById, updateNote, deleteNote } from './student-notes'
+export type { NoteRow } from './student-notes'
