@@ -1,6 +1,10 @@
 'use server'
 
 import {
+  createReviewPeriod,
+  deleteReviewPeriod,
+  updateReviewPeriod,
+  type ReviewPeriodRow,
   type BehaviourCategoryRow,
   type Change,
   type ProgressSkillRow,
@@ -17,7 +21,11 @@ import { runAction, type ActionResult, type AuditRow } from '@/lib/action'
 import { canManageProgressSettings } from '@/lib/permissions'
 import { PROGRESS_ENTITIES } from '@/lib/progress'
 import { createdRow, deletedRow, updatedRow } from '@/lib/progressAudit'
-import { behaviourCategorySchema, progressSkillSchema } from '@/lib/schemas'
+import {
+  behaviourCategorySchema,
+  progressSkillSchema,
+  reviewPeriodSchema,
+} from '@/lib/schemas'
 
 /** A save either adds a row or changes one. */
 type Saved<T> = { created: T } | { changed: Change<T> }
@@ -136,5 +144,58 @@ export async function deleteSettingAction(
         : deleteProgressSkill(id),
     audit: { entries: (row) => [deletedRow(ENTITY[kind], row)] },
     fallbackError: 'Failed to delete. Please try again.',
+  })
+}
+
+/** Adds a review period to a year (id null), or changes one. */
+export async function saveReviewPeriodAction(
+  academicYearId: string,
+  id: string | null,
+  formData: FormData,
+): Promise<ActionResult<unknown>> {
+  return runAction({
+    name: 'progress.settings.review-period',
+    permission: canManageProgressSettings,
+    schema: reviewPeriodSchema,
+    formData,
+    run: async (input, { actor }): Promise<Saved<ReviewPeriodRow>> =>
+      id === null
+        ? {
+            created: await createReviewPeriod({
+              ...input,
+              academic_year_id: academicYearId,
+              created_by: actor.staffId,
+            }),
+          }
+        : {
+            changed: await updateReviewPeriod(id, {
+              ...input,
+              updated_by: actor.staffId,
+            }),
+          },
+    audit: {
+      entries: (result) => {
+        if ('created' in result)
+          return [createdRow(PROGRESS_ENTITIES.reviewPeriod, result.created)]
+        const row = updatedRow(PROGRESS_ENTITIES.reviewPeriod, result.changed)
+        return row ? [row] : []
+      },
+    },
+    fallbackError: 'Failed to save the review period. Please try again.',
+  })
+}
+
+export async function deleteReviewPeriodAction(
+  id: string,
+): Promise<ActionResult<unknown>> {
+  return runAction({
+    name: 'progress.settings.review-period.delete',
+    permission: canManageProgressSettings,
+    formData: new FormData(),
+    run: async () => deleteReviewPeriod(id),
+    audit: {
+      entries: (row) => [deletedRow(PROGRESS_ENTITIES.reviewPeriod, row)],
+    },
+    fallbackError: 'Failed to delete the review period. Please try again.',
   })
 }

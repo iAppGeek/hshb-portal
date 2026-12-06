@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getActor, type Actor } from '@/auth/require'
 import {
+  createReviewPeriod,
+  deleteReviewPeriod,
   createBehaviourCategory,
   createProgressSkill,
   deleteBehaviourCategory,
@@ -12,6 +14,8 @@ import {
 import { DbError } from '@/lib/db-error'
 
 import {
+  deleteReviewPeriodAction,
+  saveReviewPeriodAction,
   deleteSettingAction,
   saveSettingAction,
   setSettingActiveAction,
@@ -19,6 +23,9 @@ import {
 
 vi.mock('@/auth/require', () => ({ getActor: vi.fn() }))
 vi.mock('@/db', () => ({
+  createReviewPeriod: vi.fn(),
+  updateReviewPeriod: vi.fn(),
+  deleteReviewPeriod: vi.fn(),
   createBehaviourCategory: vi.fn(),
   updateBehaviourCategory: vi.fn(),
   setBehaviourCategoryActive: vi.fn(),
@@ -212,5 +219,53 @@ describe('deleteSettingAction', () => {
       error: 'Not authorised',
     })
     expect(deleteBehaviourCategory).not.toHaveBeenCalled()
+  })
+})
+
+describe('review periods', () => {
+  it('adds a period to the year and audits it', async () => {
+    vi.mocked(createReviewPeriod).mockResolvedValue({
+      id: 'p1',
+      academic_year_id: 'y1',
+      name: 'Autumn',
+      start_date: '2026-09-01',
+      end_date: '2026-12-18',
+      created_by: STAFF_ID,
+      updated_by: null,
+      created_at: '2026-12-05T10:00:00Z',
+      updated_at: '2026-12-05T10:00:00Z',
+    })
+    await saveReviewPeriodAction(
+      'y1',
+      null,
+      form({
+        name: 'Autumn',
+        start_date: '2026-09-01',
+        end_date: '2026-12-18',
+      }),
+    )
+    expect(createReviewPeriod).toHaveBeenCalledWith({
+      name: 'Autumn',
+      start_date: '2026-09-01',
+      end_date: '2026-12-18',
+      academic_year_id: 'y1',
+      created_by: STAFF_ID,
+    })
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'review_period', action: 'create' }),
+    )
+  })
+
+  it('refuses a teacher, and deletes for the headteacher', async () => {
+    vi.mocked(getActor).mockResolvedValue(actorAs('teacher'))
+    expect(await deleteReviewPeriodAction('p1')).toEqual({
+      error: 'Not authorised',
+    })
+    vi.mocked(getActor).mockResolvedValue(actorAs('headteacher'))
+    vi.mocked(deleteReviewPeriod).mockResolvedValue({ id: 'p1' } as never)
+    await deleteReviewPeriodAction('p1')
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'review_period', action: 'delete' }),
+    )
   })
 })
