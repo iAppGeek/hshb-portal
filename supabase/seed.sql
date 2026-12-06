@@ -118,3 +118,35 @@ INSERT INTO student_payments (id, student_id, amount, payment_date, reference, m
 
 INSERT INTO staff_payroll (id, staff_id, payment_funding, payroll_ref, job_role, date_of_birth) VALUES
   ('94000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'school', 'PR-002', 'teacher', '1985-04-12');
+
+-- ─── Progress ─────────────────────────────────────────────────────────────────
+-- The default categories and skills (the progress_defaults migration inserts
+-- them only when an admin already exists, which a fresh reset doesn't have),
+-- plus one point and one grade for Alice in Alpha so the progress pages have
+-- something to show. E2E tests create their own rows.
+INSERT INTO behaviour_categories (id, name, kind, sort_order, created_by) VALUES
+  ('a0000000-0000-0000-0000-000000000001', 'Effort',         'positive', 1,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000002', 'Participation',  'positive', 2,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000003', 'Kindness',       'positive', 3,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000004', 'Speaking Greek', 'positive', 4,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000005', 'Helping others', 'positive', 5,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000006', 'Off task',       'negative', 6,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000007', 'Disruption',     'negative', 7,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000008', 'Unkind',         'negative', 8,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000009', 'No equipment',   'negative', 9,  '00000000-0000-0000-0000-000000000001'),
+  ('a0000000-0000-0000-0000-000000000010', 'Not listening',  'negative', 10, '00000000-0000-0000-0000-000000000001');
+
+INSERT INTO progress_skills (id, name, kind, sort_order, created_by) VALUES
+  ('a1000000-0000-0000-0000-000000000001', 'Speaking',  'attainment', 1, '00000000-0000-0000-0000-000000000001'),
+  ('a1000000-0000-0000-0000-000000000002', 'Listening', 'attainment', 2, '00000000-0000-0000-0000-000000000001'),
+  ('a1000000-0000-0000-0000-000000000003', 'Reading',   'attainment', 3, '00000000-0000-0000-0000-000000000001'),
+  ('a1000000-0000-0000-0000-000000000004', 'Writing',   'attainment', 4, '00000000-0000-0000-0000-000000000001'),
+  ('a1000000-0000-0000-0000-000000000005', 'Effort',    'effort',     5, '00000000-0000-0000-0000-000000000001');
+
+INSERT INTO behaviour_points (id, student_id, class_id, occurred_on, category_id, value, created_by) VALUES
+  ('a2000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
+   '2026-09-12', 'a0000000-0000-0000-0000-000000000001', 1, '00000000-0000-0000-0000-000000000002');
+
+INSERT INTO skill_grades (id, student_id, class_id, skill_id, assessed_on, scale, grade, created_by) VALUES
+  ('a3000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
+   'a1000000-0000-0000-0000-000000000001', '2026-09-19', 'expectations', 2, '00000000-0000-0000-0000-000000000002');

@@ -113,6 +113,20 @@
       "when": 1796551579664,
       "tag": "20261206100619_backfill_class_grading_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796551712128,
+      "tag": "20261206100832_progress_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796551734566,
+      "tag": "20261206100854_progress_defaults",
+      "breakpoints": true
     }
   ]
 }

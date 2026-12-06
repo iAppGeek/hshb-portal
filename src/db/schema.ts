@@ -24,14 +24,17 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   jsonb,
   numeric,
   pgEnum,
   pgTable,
+  smallint,
   text,
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
 import { timestamptz } from './timestamptz'
@@ -460,6 +463,11 @@ export const auditLog = pgTable(
     index('idx_audit_log_created_at').using('btree', t.createdAt),
     index('idx_audit_log_entity').using('btree', t.entity),
     index('idx_audit_log_staff_id').using('btree', t.staffId),
+    index('idx_audit_log_entity_entity_id').using(
+      'btree',
+      t.entity,
+      t.entityId,
+    ),
     foreignKey({
       name: 'audit_log_staff_id_fkey',
       columns: [t.staffId],
@@ -1047,6 +1055,228 @@ export const studentPayments = pgTable(
   ],
 ).enableRLS()
 
+// ─── Progress ───────────────────────────────────────────────────────────────
+// plans/student-progress.md. Every table records who added each row and who
+// last changed it; src/lib/progress.ts holds the fixed lists and scales.
+
+/** Who added a row and who last changed it, and when (as on lesson_plans). */
+function tracking() {
+  return {
+    createdBy: uuid().notNull(),
+    updatedBy: uuid(),
+    createdAt: timestamptz()
+      .default(sql`now()`)
+      .notNull(),
+    updatedAt: timestamptz()
+      .default(sql`now()`)
+      .notNull()
+      .$onUpdate(stamp),
+  }
+}
+
+function trackingForeignKeys(
+  table: string,
+  t: { createdBy: AnyPgColumn; updatedBy: AnyPgColumn },
+) {
+  return [
+    foreignKey({
+      name: `${table}_created_by_fkey`,
+      columns: [t.createdBy],
+      foreignColumns: [staff.id],
+    }),
+    foreignKey({
+      name: `${table}_updated_by_fkey`,
+      columns: [t.updatedBy],
+      foreignColumns: [staff.id],
+    }),
+  ]
+}
+
+export const behaviourCategories = pgTable(
+  'behaviour_categories',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    name: text().notNull(),
+    kind: text().$type<'positive' | 'negative'>().notNull(),
+    sortOrder: integer().default(0).notNull(),
+    active: boolean().default(true).notNull(),
+    ...tracking(),
+  },
+  (t) => [
+    unique('behaviour_categories_name_key').on(t.name),
+    ...trackingForeignKeys('behaviour_categories', t),
+    check(
+      'behaviour_categories_kind_check',
+      sql`${t.kind} = ANY (ARRAY['positive'::text, 'negative'::text])`,
+    ),
+  ],
+).enableRLS()
+
+export const progressSkills = pgTable(
+  'progress_skills',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    name: text().notNull(),
+    kind: text().$type<'attainment' | 'effort'>().notNull(),
+    sortOrder: integer().default(0).notNull(),
+    active: boolean().default(true).notNull(),
+    ...tracking(),
+  },
+  (t) => [
+    unique('progress_skills_name_key').on(t.name),
+    ...trackingForeignKeys('progress_skills', t),
+    check(
+      'progress_skills_kind_check',
+      sql`${t.kind} = ANY (ARRAY['attainment'::text, 'effort'::text])`,
+    ),
+  ],
+).enableRLS()
+
+export const behaviourPoints = pgTable(
+  'behaviour_points',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    studentId: uuid().notNull(),
+    classId: uuid().notNull(),
+    occurredOn: date().notNull(),
+    categoryId: uuid().notNull(),
+    value: smallint().notNull(),
+    note: text(),
+    source: text().$type<'portal' | 'classdojo'>().default('portal').notNull(),
+    ...tracking(),
+  },
+  (t) => [
+    index('behaviour_points_class_id_occurred_on_idx').using(
+      'btree',
+      t.classId,
+      t.occurredOn,
+    ),
+    index('behaviour_points_student_id_occurred_on_idx').using(
+      'btree',
+      t.studentId,
+      t.occurredOn,
+    ),
+    index('behaviour_points_category_id_idx').using('btree', t.categoryId),
+    foreignKey({
+      name: 'behaviour_points_student_id_fkey',
+      columns: [t.studentId],
+      foreignColumns: [students.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'behaviour_points_class_id_fkey',
+      columns: [t.classId],
+      foreignColumns: [classes.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'behaviour_points_category_id_fkey',
+      columns: [t.categoryId],
+      foreignColumns: [behaviourCategories.id],
+    }).onDelete('restrict'),
+    ...trackingForeignKeys('behaviour_points', t),
+    check(
+      'behaviour_points_source_check',
+      sql`${t.source} = ANY (ARRAY['portal'::text, 'classdojo'::text])`,
+    ),
+    check(
+      'behaviour_points_value_check',
+      sql`${t.value} <> 0 AND (${t.source} <> 'portal' OR ${t.value} = ANY (ARRAY[-1, 1]))`,
+    ),
+  ],
+).enableRLS()
+
+export const skillGrades = pgTable(
+  'skill_grades',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    studentId: uuid().notNull(),
+    classId: uuid().notNull(),
+    skillId: uuid().notNull(),
+    assessedOn: date().notNull(),
+    // The scale the grade was given on, so a class changing scale later
+    // never reinterprets it.
+    scale: text().$type<'expectations' | 'gcse' | 'a_level'>().notNull(),
+    grade: smallint().notNull(),
+    comment: text(),
+    ...tracking(),
+  },
+  (t) => [
+    index('skill_grades_student_skill_assessed_on_idx').using(
+      'btree',
+      t.studentId,
+      t.skillId,
+      t.assessedOn.desc(),
+    ),
+    index('skill_grades_class_id_assessed_on_idx').using(
+      'btree',
+      t.classId,
+      t.assessedOn,
+    ),
+    index('skill_grades_skill_id_idx').using('btree', t.skillId),
+    foreignKey({
+      name: 'skill_grades_student_id_fkey',
+      columns: [t.studentId],
+      foreignColumns: [students.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'skill_grades_class_id_fkey',
+      columns: [t.classId],
+      foreignColumns: [classes.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'skill_grades_skill_id_fkey',
+      columns: [t.skillId],
+      foreignColumns: [progressSkills.id],
+    }).onDelete('restrict'),
+    ...trackingForeignKeys('skill_grades', t),
+    check(
+      'skill_grades_grade_check',
+      sql`(${t.scale} = 'expectations' AND ${t.grade} BETWEEN 1 AND 3) OR (${t.scale} = 'gcse' AND ${t.grade} BETWEEN 1 AND 9) OR (${t.scale} = 'a_level' AND ${t.grade} BETWEEN 0 AND 6)`,
+    ),
+  ],
+).enableRLS()
+
+export const studentNotes = pgTable(
+  'student_notes',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    studentId: uuid().notNull(),
+    classId: uuid().notNull(),
+    notedOn: date().notNull(),
+    kind: text()
+      .$type<'achievement' | 'concern' | 'general' | 'handover'>()
+      .notNull(),
+    body: text().notNull(),
+    ...tracking(),
+  },
+  (t) => [
+    index('student_notes_student_id_noted_on_idx').using(
+      'btree',
+      t.studentId,
+      t.notedOn,
+    ),
+    index('student_notes_class_id_noted_on_idx').using(
+      'btree',
+      t.classId,
+      t.notedOn,
+    ),
+    foreignKey({
+      name: 'student_notes_student_id_fkey',
+      columns: [t.studentId],
+      foreignColumns: [students.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'student_notes_class_id_fkey',
+      columns: [t.classId],
+      foreignColumns: [classes.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('student_notes', t),
+    check(
+      'student_notes_kind_check',
+      sql`${t.kind} = ANY (ARRAY['achievement'::text, 'concern'::text, 'general'::text, 'handover'::text])`,
+    ),
+  ],
+).enableRLS()
+
 // ─── Relations ──────────────────────────────────────────────────────────────
 
 export const academicYearsRelations = relations(academicYears, ({ many }) => ({
@@ -1424,3 +1654,8 @@ export type StudentFeeAccount = typeof studentFeeAccounts.$inferSelect
 export type NewStudentFeeAccount = typeof studentFeeAccounts.$inferInsert
 export type StudentPayment = typeof studentPayments.$inferSelect
 export type NewStudentPayment = typeof studentPayments.$inferInsert
+export type BehaviourCategory = typeof behaviourCategories.$inferSelect
+export type ProgressSkill = typeof progressSkills.$inferSelect
+export type BehaviourPoint = typeof behaviourPoints.$inferSelect
+export type SkillGrade = typeof skillGrades.$inferSelect
+export type StudentNote = typeof studentNotes.$inferSelect
