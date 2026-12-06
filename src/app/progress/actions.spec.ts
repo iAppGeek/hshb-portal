@@ -7,8 +7,10 @@ import {
   deleteGrade,
   deletePoints,
   getCurrentAcademicYear,
+  getEntryHistory,
   getEntryMeta,
   getProgressClass,
+  getStudentInClass,
   logAuditEvent,
   recordGrade,
   updatePoint,
@@ -20,6 +22,7 @@ import {
   addNoteAction,
   awardPointsAction,
   deleteEntryAction,
+  getEntryHistoryAction,
   recordGradeAction,
   undoEntriesAction,
   updatePointAction,
@@ -34,8 +37,10 @@ vi.mock('@/db', () => ({
   deletePoint: vi.fn(),
   deletePoints: vi.fn(),
   getCurrentAcademicYear: vi.fn(),
+  getEntryHistory: vi.fn(),
   getEntryMeta: vi.fn(),
   getProgressClass: vi.fn(),
+  getStudentInClass: vi.fn(),
   recordGrade: vi.fn(),
   updateGrade: vi.fn(),
   updateNote: vi.fn(),
@@ -434,5 +439,49 @@ describe('undoEntriesAction', () => {
     expect(
       await undoEntriesAction('skill_grade', [POINT_ID, POINT_ID_2]),
     ).toEqual({ error: 'Nothing to undo.' })
+  })
+})
+
+describe('getEntryHistoryAction', () => {
+  const META = {
+    entity: 'behaviour_point' as const,
+    id: POINT_ID,
+    student_id: STUDENT,
+    class_id: 'another-class',
+    date: '2026-12-05',
+    created_by: OTHER,
+    created_at: '2026-12-05T10:00:00Z',
+  }
+
+  it("lets a teacher read the history of their student's entry from another class", async () => {
+    vi.mocked(getEntryMeta).mockResolvedValue(META)
+    vi.mocked(getStudentInClass).mockResolvedValue({ id: STUDENT } as never)
+    vi.mocked(getEntryHistory).mockResolvedValue([])
+    expect(
+      await getEntryHistoryAction('behaviour_point', POINT_ID, CLASS_ID),
+    ).toEqual({ data: [] })
+    expect(getEntryHistory).toHaveBeenCalledWith('behaviour_point', POINT_ID)
+    expect(logAuditEvent).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the student was never in the viewing class', async () => {
+    vi.mocked(getEntryMeta).mockResolvedValue(META)
+    vi.mocked(getStudentInClass).mockResolvedValue(null)
+    expect(
+      await getEntryHistoryAction('behaviour_point', POINT_ID, CLASS_ID),
+    ).toEqual({ error: 'You can’t see this entry.' })
+  })
+
+  it("refuses a teacher viewing from someone else's class", async () => {
+    vi.mocked(getEntryMeta).mockResolvedValue(META)
+    vi.mocked(getProgressClass).mockResolvedValue({
+      ...CLASS,
+      teacher_id: OTHER,
+    })
+    vi.mocked(getStudentInClass).mockResolvedValue({ id: STUDENT } as never)
+    expect(
+      await getEntryHistoryAction('behaviour_point', POINT_ID, CLASS_ID),
+    ).toEqual({ error: 'You can’t see this entry.' })
+    expect(getEntryHistory).not.toHaveBeenCalled()
   })
 })

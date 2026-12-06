@@ -69,6 +69,7 @@ describe('getProgressFeed', () => {
       class_name: 'Alpha',
       date: '2026-10-03',
       title: 'Off task',
+      ref_id: SEED.categories.offTask,
       value: -1,
       scale: null,
       detail: 'Chatting again',

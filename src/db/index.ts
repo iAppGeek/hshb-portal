@@ -247,6 +247,7 @@ export {
   assertRecordable,
   getClassRosterOn,
   getProgressClass,
+  getStudentInClass,
 } from './progress-rules'
 export type { ProgressClass, RosterStudent } from './progress-rules'
 export {
@@ -273,8 +274,9 @@ export {
   deletePoint,
   deletePoints,
   getPointTotalsForDate,
+  getStudentPointSummary,
 } from './behaviour-points'
-export type { PointRow, PointTotals } from './behaviour-points'
+export type { CategoryCount, PointRow, PointTotals } from './behaviour-points'
 export {
   recordGrade,
   getGradeById,

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 
 import { DbError } from '@/lib/db-error'
 import { pointValue } from '@/lib/progress'
@@ -182,4 +182,40 @@ export async function getPointTotalsForDate(
       ),
     )
     .groupBy(behaviourPoints.studentId)
+}
+
+export type CategoryCount = {
+  category_id: string
+  name: string
+  kind: 'positive' | 'negative'
+  count: number
+}
+
+/** A student's points between two dates, across all classes, per category. */
+export async function getStudentPointSummary(
+  studentId: string,
+  from: string,
+  to: string,
+): Promise<CategoryCount[]> {
+  return db
+    .select({
+      category_id: behaviourCategories.id,
+      name: behaviourCategories.name,
+      kind: behaviourCategories.kind,
+      count: count(),
+    })
+    .from(behaviourPoints)
+    .innerJoin(
+      behaviourCategories,
+      eq(behaviourCategories.id, behaviourPoints.categoryId),
+    )
+    .where(
+      and(
+        eq(behaviourPoints.studentId, studentId),
+        gte(behaviourPoints.occurredOn, from),
+        lte(behaviourPoints.occurredOn, to),
+      ),
+    )
+    .groupBy(behaviourCategories.id)
+    .orderBy(asc(behaviourCategories.sortOrder), asc(behaviourCategories.name))
 }

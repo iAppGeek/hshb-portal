@@ -9,6 +9,7 @@ import {
   assertRecordable,
   getClassRosterOn,
   getProgressClass,
+  getStudentInClass,
   type ProgressClass,
 } from './progress-rules'
 import { studentClasses } from './schema'
@@ -122,5 +123,16 @@ describe('assertRecordable', () => {
     await expect(assertRecordable(db, beta, [], '2026-10-03')).rejects.toThrow(
       'Choose at least one student.',
     )
+  })
+})
+
+describe('getStudentInClass', () => {
+  it('finds a student who was in the class that year, and no one else', async () => {
+    expect(
+      (await getStudentInClass(alpha, SEED.students.carol))?.first_name,
+    ).toBe('Carol')
+    const beta = (await getProgressClass(SEED.classes.beta))!
+    expect(await getStudentInClass(beta, SEED.students.alice)).toBeNull()
+    expect(await getStudentInClass(beta, 'nonsense')).toBeNull()
   })
 })

@@ -10,6 +10,7 @@ import {
   deletePoints,
   getPointById,
   getPointTotalsForDate,
+  getStudentPointSummary,
   updatePoint,
 } from './behaviour-points'
 import { db } from './client'
@@ -185,5 +186,36 @@ describe('deletePoints', () => {
       [...ids].sort(),
     )
     expect(await getPointById(ids[0])).toBeNull()
+  })
+})
+
+describe('getStudentPointSummary', () => {
+  it('counts a student’s points per category in the range', async () => {
+    const summary = await getStudentPointSummary(
+      SEED.students.bob,
+      '2026-10-01',
+      '2026-10-31',
+    )
+    expect(summary).toEqual([
+      {
+        category_id: SEED.categories.kindness,
+        name: 'Kindness',
+        kind: 'positive',
+        count: 1,
+      },
+      {
+        category_id: SEED.categories.offTask,
+        name: 'Off task',
+        kind: 'negative',
+        count: 1,
+      },
+    ])
+    expect(
+      await getStudentPointSummary(
+        SEED.students.bob,
+        '2027-01-01',
+        '2027-01-31',
+      ),
+    ).toEqual([])
   })
 })

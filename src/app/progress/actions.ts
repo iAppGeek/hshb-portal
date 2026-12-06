@@ -11,26 +11,30 @@ import {
   deletePoint,
   deletePoints,
   getCurrentAcademicYear,
+  getEntryHistory,
   getEntryMeta,
   getProgressClass,
+  getStudentInClass,
   recordGrade,
   updateGrade,
   updateNote,
   updatePoint,
   type EntryMeta,
   type GradeRow,
+  type HistoryEntry,
   type NoteRow,
   type PointRow,
   type ProgressClass,
 } from '@/db'
 import { ActionError, runAction, type ActionResult } from '@/lib/action'
 import { todayInSchoolTz } from '@/lib/datetime'
-import { canRecordProgress } from '@/lib/permissions'
+import { canRecordProgress, canViewProgress } from '@/lib/permissions'
 import { ENTRY_ENTITIES, type EntryEntity } from '@/lib/progress'
 import {
   canEditEntry,
   canRecordForClass,
   canUndoEntry,
+  canViewClassProgress,
 } from '@/lib/progressAccess'
 import { createdRow, deletedRow, updatedRow } from '@/lib/progressAudit'
 import {
@@ -285,4 +289,40 @@ export async function undoEntriesAction(
   }).then((r) =>
     r && 'data' in r ? { data: { ids: r.data.rows.map((x) => x.id) } } : r,
   )
+}
+
+// ─── Reading ────────────────────────────────────────────────────────────────
+
+/**
+ * An entry's audit history, for someone looking at it from a class page they
+ * can see, about a student who was in that class that year. That covers a
+ * teacher reading an entry another class recorded for their student.
+ */
+export async function getEntryHistoryAction(
+  entity: string,
+  id: string,
+  viewingClassId: string,
+): Promise<ActionResult<HistoryEntry[]>> {
+  return runAction({
+    name: 'progress.entries.history',
+    permission: canViewProgress,
+    formData: new FormData(),
+    run: async (_input, { actor }) => {
+      assertEntity(entity)
+      const [meta, cls, currentYear] = await Promise.all([
+        getEntryMeta(entity, id),
+        getProgressClass(viewingClassId),
+        getCurrentAcademicYear(),
+      ])
+      if (!meta) throw new ActionError(GONE)
+      if (
+        !cls ||
+        !canViewClassProgress(actor, cls, currentYear.id) ||
+        !(await getStudentInClass(cls, meta.student_id))
+      )
+        throw new ActionError('You can’t see this entry.')
+      return getEntryHistory(entity, id)
+    },
+    fallbackError: 'Failed to load the history. Please try again.',
+  })
 }

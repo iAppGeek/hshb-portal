@@ -9,7 +9,7 @@ import { isRecordableDate, type GradingScale } from '@/lib/progress'
 import { isUuid } from '@/lib/uuid'
 
 import { db, type Queryable } from './client'
-import { enrolledOn } from './membership'
+import { enrolledOn, staysOverlapping } from './membership'
 import { academicYears, classes, studentClasses, students } from './schema'
 
 /** What the progress pages and rules need to know about a class. */
@@ -130,4 +130,39 @@ export async function assertRecordable(
   throw new DbError(
     `${who} ${missing.length === 1 ? "wasn't" : "weren't"} in ${cls.name} on ${formatCalendarDate(date, { day: 'numeric', month: 'short', year: 'numeric' })}.`,
   )
+}
+
+/**
+ * The student, if they were in the class at any time in its academic year;
+ * null otherwise (so a class page can't be used to read any student).
+ */
+export async function getStudentInClass(
+  cls: ProgressClass,
+  studentId: string,
+): Promise<RosterStudent | null> {
+  if (!isUuid(studentId)) return null
+  const [row] = await db
+    .selectDistinct({
+      id: students.id,
+      first_name: students.firstName,
+      last_name: students.lastName,
+      date_of_birth: students.dateOfBirth,
+      allergies: students.allergies,
+      photo_video_consent: students.photoVideoConsent,
+      may_leave_unaccompanied: students.mayLeaveUnaccompanied,
+    })
+    .from(studentClasses)
+    .innerJoin(students, eq(students.id, studentClasses.studentId))
+    .where(
+      and(
+        eq(studentClasses.classId, cls.id),
+        eq(studentClasses.studentId, studentId),
+        staysOverlapping(
+          studentClasses,
+          cls.year.start_date,
+          cls.year.end_date,
+        ),
+      ),
+    )
+  return row ?? null
 }

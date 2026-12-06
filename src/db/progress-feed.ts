@@ -34,6 +34,8 @@ export type FeedEntry = {
   /** The day it happened (the lesson date). */
   date: string
   title: string
+  /** The category (point) or skill (grade) id; null for a note. */
+  ref_id: string | null
   value: number | null
   scale: GradingScale | null
   detail: string | null
@@ -78,6 +80,9 @@ export async function getProgressFeed(
       classId: behaviourPoints.classId,
       date: sql<string>`${behaviourPoints.occurredOn}::text`.as('entry_date'),
       title: sql<string>`${behaviourCategories.name}`.as('entry_title'),
+      refId: sql<string | null>`${behaviourPoints.categoryId}::text`.as(
+        'entry_ref_id',
+      ),
       value: sql<number | null>`${behaviourPoints.value}::int`.as(
         'entry_value',
       ),
@@ -101,6 +106,9 @@ export async function getProgressFeed(
       classId: skillGrades.classId,
       date: sql<string>`${skillGrades.assessedOn}::text`.as('entry_date'),
       title: sql<string>`${progressSkills.name}`.as('entry_title'),
+      refId: sql<string | null>`${skillGrades.skillId}::text`.as(
+        'entry_ref_id',
+      ),
       value: sql<number | null>`${skillGrades.grade}::int`.as('entry_value'),
       scale: sql<GradingScale | null>`${skillGrades.scale}`.as('entry_scale'),
       detail: sql<string | null>`${skillGrades.comment}`.as('entry_detail'),
@@ -119,6 +127,7 @@ export async function getProgressFeed(
       classId: studentNotes.classId,
       date: sql<string>`${studentNotes.notedOn}::text`.as('entry_date'),
       title: sql<string>`${studentNotes.kind}`.as('entry_title'),
+      refId: sql<string | null>`null::text`.as('entry_ref_id'),
       value: sql<number | null>`null::int`.as('entry_value'),
       scale: sql<GradingScale | null>`null::text`.as('entry_scale'),
       detail: sql<string | null>`${studentNotes.body}`.as('entry_detail'),
@@ -152,6 +161,7 @@ export async function getProgressFeed(
       class_name: classes.name,
       date: entries.date,
       title: entries.title,
+      ref_id: entries.refId,
       value: entries.value,
       scale: entries.scale,
       detail: entries.detail,
