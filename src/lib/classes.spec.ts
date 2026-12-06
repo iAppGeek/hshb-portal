@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import {
   compareClasses,
   compareYearGroups,
+  examStage,
   hasWednesdayLessons,
   isClassOpen,
   isTestClass,
@@ -196,5 +197,25 @@ describe('isTestClass', () => {
   it('is false for a real class', () => {
     expect(isTestClass({ name: 'Year 3' })).toBe(false)
     expect(isTestClass({ name: 'Dance', year_group: null })).toBe(false)
+  })
+})
+
+describe('examStage', () => {
+  it('finds GCSE classes by name or year group', () => {
+    expect(examStage({ name: 'GCSE' })).toBe('gcse')
+    expect(examStage({ name: 'GCSE II' })).toBe('gcse')
+    expect(examStage({ name: 'Greek B', year_group: 'GCSE 3' })).toBe('gcse')
+  })
+
+  it('finds A Level classes', () => {
+    expect(examStage({ name: 'A Level' })).toBe('a_level')
+    expect(examStage({ name: 'A-levels' })).toBe('a_level')
+  })
+
+  it('is null for every other class', () => {
+    expect(examStage({ name: 'Year 6' })).toBeNull()
+    expect(examStage({ name: 'Nursery' })).toBeNull()
+    expect(examStage({ name: 'Dance', year_group: null })).toBeNull()
+    expect(examStage({ name: 'Test' })).toBeNull()
   })
 })

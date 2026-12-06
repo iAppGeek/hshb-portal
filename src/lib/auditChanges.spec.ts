@@ -23,4 +23,14 @@ describe('auditChanges', () => {
       b: { from: null, to: 'x' },
     })
   })
+
+  it('leaves out the ignored fields', () => {
+    expect(
+      auditChanges(
+        { grade: 2, updated_by: null, updated_at: 'a' },
+        { grade: 3, updated_by: 'x', updated_at: 'b' },
+        ['updated_by', 'updated_at'],
+      ),
+    ).toEqual({ grade: { from: 2, to: 3 } })
+  })
 })
