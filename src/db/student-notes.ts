@@ -46,7 +46,7 @@ export async function addNote(data: {
         createdBy: data.created_by,
       })
       .returning()
-    return toSnake(row)
+    return toSnake(row!)
   })
 }
 
@@ -80,7 +80,7 @@ export async function updateNote(
       })
       .where(eq(studentNotes.id, id))
       .returning()
-    return { before, after: toSnake(after) }
+    return { before, after: toSnake(after!) }
   })
 }
 

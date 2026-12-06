@@ -72,7 +72,7 @@ export async function recordGrade(data: {
         createdBy: data.created_by,
       })
       .returning()
-    return toSnake(row)
+    return toSnake(row!)
   })
 }
 
@@ -112,7 +112,7 @@ export async function updateGrade(
       })
       .where(eq(skillGrades.id, id))
       .returning()
-    return { before, after: toSnake(after) }
+    return { before, after: toSnake(after!) }
   })
 }
 

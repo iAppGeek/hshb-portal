@@ -3,7 +3,12 @@ import { z } from 'zod'
 import { addYears, DBS_RENEWAL_YEARS } from './compliance'
 import { REQUIRED_CONSENT_MESSAGE } from './consents'
 import { todayInSchoolTz } from './datetime'
-import { GRADING_SCALES } from './progress'
+import {
+  BEHAVIOUR_KINDS,
+  GRADING_SCALES,
+  NOTE_KINDS,
+  SKILL_KINDS,
+} from './progress'
 
 // ─── Reusable field schemas ──────────────────────────────────────────────────
 
@@ -851,3 +856,98 @@ export const staffEmploymentSchema = z.object({
 
 /** A leaver coming back: the first working day of their new period. */
 export const staffReturnSchema = z.object({ started_on: isoDate })
+
+// ─── Student progress ─────────────────────────────────────────────────────────
+
+const sortOrder = z.coerce
+  .number()
+  .int('Order must be a whole number')
+  .min(0, 'Order must be 0 or more')
+  .max(999, 'Order must be 999 or less')
+
+const settingName = requiredString.max(40, 'Must be 40 characters or fewer')
+
+export const behaviourCategorySchema = z.object({
+  name: settingName,
+  kind: z.enum(BEHAVIOUR_KINDS),
+  sort_order: sortOrder,
+})
+
+export const progressSkillSchema = z.object({
+  name: settingName,
+  kind: z.enum(SKILL_KINDS),
+  sort_order: sortOrder,
+})
+
+export const POINT_NOTE_MAX = 500
+export const PROGRESS_TEXT_MAX = 2000
+
+/** A point's optional note: trimmed, empty becomes null. */
+const pointNote = z
+  .string()
+  .trim()
+  .max(POINT_NOTE_MAX, `Must be ${POINT_NOTE_MAX} characters or fewer`)
+  .transform((v) => v || null)
+  .nullable()
+  .default(null)
+
+/** A grade's optional comment: trimmed, empty becomes null. */
+const gradeComment = z
+  .string()
+  .trim()
+  .max(PROGRESS_TEXT_MAX, `Must be ${PROGRESS_TEXT_MAX} characters or fewer`)
+  .transform((v) => v || null)
+  .nullable()
+  .default(null)
+
+export const awardPointsSchema = z.object({
+  class_id: uuid,
+  student_ids: z.array(uuid).min(1, 'Choose at least one student'),
+  occurred_on: isoDate,
+  category_id: uuid,
+  note: pointNote,
+})
+
+export const updatePointSchema = z.object({
+  occurred_on: isoDate,
+  category_id: uuid,
+  note: pointNote,
+})
+
+const gradeValue = z.coerce
+  .number({ message: 'Choose a grade' })
+  .int('Choose a grade')
+
+export const recordGradeSchema = z.object({
+  class_id: uuid,
+  student_id: uuid,
+  skill_id: uuid,
+  assessed_on: isoDate,
+  grade: gradeValue,
+  comment: gradeComment,
+})
+
+export const updateGradeSchema = z.object({
+  assessed_on: isoDate,
+  grade: gradeValue,
+  comment: gradeComment,
+})
+
+const noteBody = requiredString.max(
+  PROGRESS_TEXT_MAX,
+  `Must be ${PROGRESS_TEXT_MAX} characters or fewer`,
+)
+
+export const addNoteSchema = z.object({
+  class_id: uuid,
+  student_id: uuid,
+  noted_on: isoDate,
+  kind: z.enum(NOTE_KINDS),
+  body: noteBody,
+})
+
+export const updateNoteSchema = z.object({
+  noted_on: isoDate,
+  kind: z.enum(NOTE_KINDS),
+  body: noteBody,
+})

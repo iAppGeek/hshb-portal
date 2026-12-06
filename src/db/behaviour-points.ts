@@ -127,7 +127,7 @@ export async function updatePoint(
       })
       .where(eq(behaviourPoints.id, id))
       .returning()
-    return { before, after: toSnake(after) }
+    return { before, after: toSnake(after!) }
   })
 }
 

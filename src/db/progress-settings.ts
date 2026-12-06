@@ -91,7 +91,7 @@ export async function createBehaviourCategory(
     .values(toCamel(data))
     .returning()
     .catch(rethrowDuplicateName('category', data.name))
-  return toSnake(row)
+  return toSnake(row!)
 }
 
 /** A category's kind is fixed once it has points, so their sign stays right. */
@@ -112,7 +112,7 @@ export async function updateBehaviourCategory(
         .set(toCamel(data))
         .where(eq(behaviourCategories.id, id))
         .returning()
-      return { before, after: toSnake(after) }
+      return { before, after: toSnake(after!) }
     })
     .catch(rethrowDuplicateName('category', data.name))
 }
@@ -130,7 +130,7 @@ export async function setBehaviourCategoryActive(
       .set({ active, updatedBy })
       .where(eq(behaviourCategories.id, id))
       .returning()
-    return { before, after: toSnake(after) }
+    return { before, after: toSnake(after!) }
   })
 }
 
@@ -194,7 +194,7 @@ export async function createProgressSkill(
     .values(toCamel(data))
     .returning()
     .catch(rethrowDuplicateName('skill', data.name))
-  return toSnake(row)
+  return toSnake(row!)
 }
 
 /** A skill's kind is fixed once graded: it decides which scale the grades are on. */
@@ -215,7 +215,7 @@ export async function updateProgressSkill(
         .set(toCamel(data))
         .where(eq(progressSkills.id, id))
         .returning()
-      return { before, after: toSnake(after) }
+      return { before, after: toSnake(after!) }
     })
     .catch(rethrowDuplicateName('skill', data.name))
 }
@@ -232,7 +232,7 @@ export async function setProgressSkillActive(
       .set({ active, updatedBy })
       .where(eq(progressSkills.id, id))
       .returning()
-    return { before, after: toSnake(after) }
+    return { before, after: toSnake(after!) }
   })
 }
 
