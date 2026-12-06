@@ -80,7 +80,7 @@ describe('QuickEntrySheet', () => {
       '/progress/c1/students/s1',
     )
     expect(screen.getByText('Report incident ▸').getAttribute('href')).toBe(
-      '/incidents/new?type=behaviour',
+      '/incidents/new?type=behaviour&studentId=s1',
     )
   })
 

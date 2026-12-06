@@ -19,12 +19,14 @@ vi.mock('@/db', () => ({
 vi.mock('../IncidentForm', () => ({
   default: ({
     defaultType,
+    defaultStudentId,
     students,
   }: {
     defaultType: string
+    defaultStudentId?: string
     students: { id: string }[]
   }) => (
-    <div>{`IncidentForm type=${defaultType} students=${students.length}`}</div>
+    <div>{`IncidentForm type=${defaultType} students=${students.length} student=${defaultStudentId ?? 'none'}`}</div>
   ),
 }))
 
@@ -38,6 +40,8 @@ import AddIncidentPage from './page'
 beforeEach(() => {
   vi.clearAllMocks()
 })
+
+const STUDENT_ID = '30000000-0000-0000-0000-000000000001'
 
 const mockStudent = {
   id: 'student-1',
@@ -63,7 +67,7 @@ describe('AddIncidentPage', () => {
 
     render(await AddIncidentPage({ searchParams: Promise.resolve({}) }))
     expect(
-      screen.getByText('IncidentForm type=medical students=1'),
+      screen.getByText('IncidentForm type=medical students=1 student=none'),
     ).toBeTruthy()
   })
 
@@ -79,7 +83,7 @@ describe('AddIncidentPage', () => {
       }),
     )
     expect(
-      screen.getByText('IncidentForm type=behaviour students=0'),
+      screen.getByText('IncidentForm type=behaviour students=0 student=none'),
     ).toBeTruthy()
   })
 
@@ -93,9 +97,51 @@ describe('AddIncidentPage', () => {
 
       render(await AddIncidentPage({ searchParams: Promise.resolve({}) }))
       expect(
-        screen.getByText('IncidentForm type=medical students=1'),
+        screen.getByText('IncidentForm type=medical students=1 student=none'),
       ).toBeTruthy()
       expect(getStudentSummaries).toHaveBeenCalled()
+    },
+  )
+
+  it('pre-selects the student from ?studentId, keeping the type', async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'teacher', staffId: 'staff-3' },
+    } as any)
+    vi.mocked(getStudentSummaries).mockResolvedValue([
+      { ...mockStudent, id: STUDENT_ID },
+    ] as any)
+
+    render(
+      await AddIncidentPage({
+        searchParams: Promise.resolve({
+          type: 'behaviour',
+          studentId: STUDENT_ID,
+        }),
+      }),
+    )
+    expect(
+      screen.getByText(
+        `IncidentForm type=behaviour students=1 student=${STUDENT_ID}`,
+      ),
+    ).toBeTruthy()
+  })
+
+  it.each(['not-a-uuid', '30000000-0000-0000-0000-0000000000ff'])(
+    'ignores a ?studentId of %s that the form does not offer',
+    async (studentId) => {
+      vi.mocked(auth).mockResolvedValue({
+        user: { role: 'teacher', staffId: 'staff-3' },
+      } as any)
+      vi.mocked(getStudentSummaries).mockResolvedValue([
+        { ...mockStudent, id: STUDENT_ID },
+      ] as any)
+
+      render(
+        await AddIncidentPage({ searchParams: Promise.resolve({ studentId }) }),
+      )
+      expect(
+        screen.getByText('IncidentForm type=medical students=1 student=none'),
+      ).toBeTruthy()
     },
   )
 })

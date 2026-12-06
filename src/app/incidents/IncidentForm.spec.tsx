@@ -77,6 +77,22 @@ describe('IncidentForm', () => {
     expect(fd.get('parent_notified')).toBe('false')
   })
 
+  it('submits a pre-selected student without searching', async () => {
+    const action = vi.fn().mockResolvedValue(undefined)
+    render(
+      <IncidentForm
+        students={students}
+        defaultStudentId="student-1"
+        action={action}
+        submitLabel="Add Incident"
+      />,
+    )
+    expect(screen.getByText('Papadopoulos, Anna')).toBeTruthy()
+    await submit('Add Incident')
+    const fd = action.mock.calls[0][0] as FormData
+    expect(fd.get('student_id')).toBe('student-1')
+  })
+
   it('shows the student error under the search input', async () => {
     const action = vi.fn().mockResolvedValue({
       error: 'Please select a student.',

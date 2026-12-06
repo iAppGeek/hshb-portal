@@ -18,6 +18,8 @@ export type StudentSummary = {
 type Props = {
   students: StudentSummary[]
   onSelect: (id: string) => void
+  /** A student already chosen when the picker first shows. */
+  initialId?: string
   error?: string
 }
 
@@ -38,10 +40,13 @@ function classLabel(student: StudentSummary): string {
 export default function StudentSearch({
   students,
   onSelect,
+  initialId,
   error,
 }: Props): React.ReactElement {
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<StudentSummary | null>(null)
+  const [selected, setSelected] = useState<StudentSummary | null>(
+    students.find((s) => s.id === initialId) ?? null,
+  )
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 

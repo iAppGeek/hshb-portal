@@ -184,7 +184,7 @@ export default function QuickEntrySheet({
                 Target
               </button>
               <Link
-                href="/incidents/new?type=behaviour"
+                href={`/incidents/new?type=behaviour&studentId=${single.id}`}
                 className="rounded-lg bg-white px-3 py-1.5 font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
               >
                 Report incident ▸

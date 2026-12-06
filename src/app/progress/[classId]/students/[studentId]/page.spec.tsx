@@ -175,6 +175,9 @@ describe('StudentProgressPage', () => {
     expect(screen.getByText('Full record ▸').getAttribute('href')).toBe(
       '/students/s1',
     )
+    expect(screen.getByText('Report incident ▸').getAttribute('href')).toBe(
+      '/incidents/new?type=behaviour&studentId=s1',
+    )
     expect(getProgressFeed).toHaveBeenCalledWith(
       expect.objectContaining({
         studentId: 's1',

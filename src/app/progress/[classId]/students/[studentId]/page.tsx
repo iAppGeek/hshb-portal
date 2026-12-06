@@ -136,12 +136,20 @@ export default async function StudentProgressPage({
         backHref={`/progress/${cls.id}`}
         backLabel={cls.name}
         action={
-          <Link
-            href={`/students/${student.id}`}
-            className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200"
-          >
-            Full record ▸
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={`/incidents/new?type=behaviour&studentId=${student.id}`}
+              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200"
+            >
+              Report incident ▸
+            </Link>
+            <Link
+              href={`/students/${student.id}`}
+              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200"
+            >
+              Full record ▸
+            </Link>
+          </div>
         }
       />
 
