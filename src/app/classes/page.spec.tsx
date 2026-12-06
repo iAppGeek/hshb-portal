@@ -196,6 +196,7 @@ describe('ClassesPage', () => {
       ...mockClasses[0],
       teacher_id: 'staff-2',
       created_at: '2026-09-01T00:00:00.000Z',
+      grading_scale: 'expectations',
       teacher: {
         id: 'staff-2',
         first_name: 'Jane',

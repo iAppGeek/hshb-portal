@@ -19,6 +19,7 @@ const classData: ClassFormData = {
   room_number: null,
   academic_year_id: 'year-1',
   teacher_id: 't1',
+  grading_scale: 'expectations',
   student_classes: [],
 }
 
@@ -39,6 +40,43 @@ describe('ClassForm', () => {
     expect(select.tagName).toBe('SELECT')
     expect(select.value).toBe('year-2')
     expect(container.querySelector('[name="academic_year_id"]')).toBeTruthy()
+  })
+
+  it('defaults a new class to the automatic grading scale', () => {
+    render(
+      <ClassForm
+        teachers={teachers}
+        students={[]}
+        years={years}
+        action={vi.fn()}
+        submitLabel="Add class"
+      />,
+    )
+
+    const select = screen.getByLabelText(/Grading scale/) as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(
+      screen.getByRole('option', { name: 'Automatic (from the class name)' }),
+    ).toBeTruthy()
+  })
+
+  it("shows an existing class's grading scale with no automatic option", () => {
+    render(
+      <ClassForm
+        teachers={teachers}
+        students={[]}
+        years={years}
+        classData={{ ...classData, grading_scale: 'gcse' }}
+        action={vi.fn()}
+        submitLabel="Save changes"
+      />,
+    )
+
+    const select = screen.getByLabelText(/Grading scale/) as HTMLSelectElement
+    expect(select.value).toBe('gcse')
+    expect(
+      screen.queryByRole('option', { name: 'Automatic (from the class name)' }),
+    ).toBeNull()
   })
 
   it('shows the academic year as read-only when editing a class', () => {

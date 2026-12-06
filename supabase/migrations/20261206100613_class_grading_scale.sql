@@ -1,0 +1,2 @@
+ALTER TABLE "classes" ADD COLUMN "grading_scale" text DEFAULT 'expectations' NOT NULL;--> statement-breakpoint
+ALTER TABLE "classes" ADD CONSTRAINT "classes_grading_scale_check" CHECK ("classes"."grading_scale" = ANY (ARRAY['expectations'::text, 'gcse'::text, 'a_level'::text]));

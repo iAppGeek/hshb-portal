@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { addYears, DBS_RENEWAL_YEARS } from './compliance'
 import { REQUIRED_CONSENT_MESSAGE } from './consents'
 import { todayInSchoolTz } from './datetime'
+import { GRADING_SCALES } from './progress'
 
 // ─── Reusable field schemas ──────────────────────────────────────────────────
 
@@ -166,6 +167,11 @@ export const createClassSchema = z.object({
   academic_year_id: uuid,
   teacher_id: uuid,
   student_ids: z.array(uuid).default([]),
+  // Empty means "from the class name" (defaultGradingScale).
+  grading_scale: z
+    .union([z.literal(''), z.enum(GRADING_SCALES)])
+    .optional()
+    .transform((v) => v || undefined),
 })
 
 // A class's academic year is fixed once it is created. Deactivation only

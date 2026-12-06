@@ -117,6 +117,30 @@ describe('saveClassAction (create)', () => {
     expect(redirect).toHaveBeenCalledWith('/classes')
   })
 
+  it('passes a chosen grading scale, and none when left automatic', async () => {
+    vi.mocked(createClass).mockResolvedValue({ id: CLASS_ID } as any)
+    vi.mocked(redirect).mockImplementation(() => {
+      throw new Error('NEXT_REDIRECT')
+    })
+
+    await expect(
+      saveClassAction(
+        null,
+        makeFormData({ ...baseFields, grading_scale: 'gcse' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT')
+    expect(createClass).toHaveBeenLastCalledWith(
+      expect.objectContaining({ grading_scale: 'gcse' }),
+    )
+
+    await expect(
+      saveClassAction(null, makeFormData({ ...baseFields, grading_scale: '' })),
+    ).rejects.toThrow('NEXT_REDIRECT')
+    expect(createClass).toHaveBeenLastCalledWith(
+      expect.objectContaining({ grading_scale: undefined }),
+    )
+  })
+
   it('passes selected student ids to setClassStudents', async () => {
     vi.mocked(createClass).mockResolvedValue({ id: CLASS_ID } as any)
     vi.mocked(setClassStudents).mockResolvedValue(undefined)

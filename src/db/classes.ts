@@ -21,6 +21,7 @@ import { addDays } from '@/lib/compliance'
 import { todayInSchoolTz } from '@/lib/datetime'
 import { asDbError, DbError } from '@/lib/db-error'
 import type { EnrolmentRow } from '@/lib/enrolment'
+import { defaultGradingScale, type GradingScale } from '@/lib/progress'
 import { isUuid } from '@/lib/uuid'
 
 import { toCamel, toSnake, type Snake } from './casing'
@@ -388,13 +389,23 @@ type ClassInsert = {
   academic_year_id: string
   teacher_id: string
   active?: boolean
+  /** Defaults from the class's name or year group (defaultGradingScale). */
+  grading_scale?: GradingScale
 }
 
 /** Throws if the teacher has left, or leaves before the class's year starts. */
 export async function createClass(data: ClassInsert): Promise<Snake<Class>> {
   return db.transaction(async (tx) => {
     await assertCanBeGivenClass(tx, data.teacher_id, data.academic_year_id)
-    const [row] = await tx.insert(classes).values(toCamel(data)).returning()
+    const [row] = await tx
+      .insert(classes)
+      .values(
+        toCamel({
+          ...data,
+          grading_scale: data.grading_scale ?? defaultGradingScale(data),
+        }),
+      )
+      .returning()
     return toSnake(row)
   })
 }
@@ -566,6 +577,7 @@ export async function migrateClass({
             academicYearId: newClass.academic_year_id,
             teacherId: newClass.teacher_id,
             active: true,
+            gradingScale: defaultGradingScale(newClass),
           })
           .returning({ id: classes.id })
         newClassId = created.id

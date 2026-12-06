@@ -299,6 +299,11 @@ export const classes = pgTable(
     createdAt: timestamptz().default(sql`now()`),
     active: boolean().default(true).notNull(),
     academicYearId: uuid().notNull(),
+    // The attainment scale its skill grades use (src/lib/progress.ts).
+    gradingScale: text()
+      .$type<'expectations' | 'gcse' | 'a_level'>()
+      .default('expectations')
+      .notNull(),
   },
   (t) => [
     unique('classes_name_academic_year_id_key').on(t.name, t.academicYearId),
@@ -315,6 +320,10 @@ export const classes = pgTable(
       columns: [t.teacherId],
       foreignColumns: [staff.id],
     }).onDelete('set null'),
+    check(
+      'classes_grading_scale_check',
+      sql`${t.gradingScale} = ANY (ARRAY['expectations'::text, 'gcse'::text, 'a_level'::text])`,
+    ),
   ],
 ).enableRLS()
 
