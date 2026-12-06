@@ -243,3 +243,9 @@ export { getDashboardStats } from './dashboard'
 export type { DashboardStats } from './dashboard'
 export { logAuditEvent } from './audit-log'
 export type { AuditAction, AuditEntry } from './audit-log'
+export {
+  assertRecordable,
+  getClassRosterOn,
+  getProgressClass,
+} from './progress-rules'
+export type { ProgressClass, RosterStudent } from './progress-rules'
