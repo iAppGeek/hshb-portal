@@ -38,6 +38,26 @@ Four roles exist: **teacher**, **admin**, **headteacher**, **secretary**.
 | Approve/reject/delete registrations | -       | Yes   | -           | -         |
 | Manage finance (payroll, fees)      | -       | Yes   | -           | -         |
 
+## Student Progress
+
+| Capability                            | teacher           | admin | headteacher | secretary         |
+| ------------------------------------- | ----------------- | ----- | ----------- | ----------------- |
+| View progress                         | Own classes, year | Yes   | Yes         | Current year only |
+| Record points, grades and notes       | Own open classes  | Yes   | Yes         | -                 |
+| Edit or delete any entry              | -                 | Yes   | Yes         | -                 |
+| View and record in past years         | -                 | Yes   | Yes         | -                 |
+| Manage categories and skills          | -                 | Yes   | Yes         | -                 |
+| View the school-wide progress changes | -                 | Yes   | Yes         | -                 |
+
+- Which classes and entries: `src/lib/progressAccess.ts`. A teacher edits or
+  deletes only entries they added, in a class they can still record for, up
+  to 14 days after the entry's lesson date.
+- Anyone who added an entry can undo it for 5 minutes, even if the class has
+  closed since; admin and headteacher can undo anyone's.
+- A teacher sees every entry for a student in one of their classes, including
+  ones recorded in other classes that year, but changes only their own.
+- An entry's history is visible to anyone who can see the entry.
+
 ## Other Rules
 
 | Rule                   | teacher | admin | headteacher | secretary |

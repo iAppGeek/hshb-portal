@@ -112,6 +112,39 @@ export function canApproveRegistrations(role: StaffRole): boolean {
   return role === 'admin' // creates/updates a student — same bar as canCreateStudents
 }
 
+// ── Student progress (plans/student-progress.md) ────────────────────────────
+// Which classes and entries: src/lib/progressAccess.ts.
+
+export function canViewProgress(role: StaffRole): boolean {
+  // Teachers see their own classes; the secretary the current year only.
+  return (
+    role === 'teacher' ||
+    role === 'admin' ||
+    role === 'headteacher' ||
+    role === 'secretary'
+  )
+}
+
+export function canRecordProgress(role: StaffRole): boolean {
+  return role === 'teacher' || role === 'admin' || role === 'headteacher'
+}
+
+export function canEditAnyProgress(role: StaffRole): boolean {
+  return role === 'admin' || role === 'headteacher'
+}
+
+export function canViewPastYearProgress(role: StaffRole): boolean {
+  return role === 'admin' || role === 'headteacher'
+}
+
+export function canManageProgressSettings(role: StaffRole): boolean {
+  return role === 'admin' || role === 'headteacher'
+}
+
+export function canViewProgressChangeLog(role: StaffRole): boolean {
+  return role === 'admin' || role === 'headteacher'
+}
+
 // ── Data classification ─────────────────────────────────────────────────────
 
 export function isTeachingStaff(role: StaffRole): boolean {
