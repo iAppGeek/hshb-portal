@@ -5,14 +5,18 @@ import { redirect } from 'next/navigation'
 import { requireRouteAccess } from '@/auth/require'
 import {
   getAcademicYears,
-  getClassesByAcademicYear,
   getClassesByTeacher,
   getCurrentAcademicYear,
+  getProgressOverview,
+  getReviewPeriods,
 } from '@/db'
 import { resolveYearId } from '@/lib/academicYears'
+import { todayInSchoolTz } from '@/lib/datetime'
 import { personName } from '@/lib/format'
+import { choosePeriod } from '@/lib/progress'
 import {
   canManageProgressSettings,
+  canViewProgressChangeLog,
   canViewPastYearProgress,
   isTeacher,
 } from '@/lib/permissions'
@@ -21,15 +25,23 @@ import EmptyState from '../_components/EmptyState'
 import PageHeader from '../_components/PageHeader'
 import YearSelector from '../_components/YearSelector'
 
+import PeriodPicker from './_components/PeriodPicker'
+import OverviewTable from './OverviewTable'
+
 export const metadata: Metadata = { title: 'Progress' }
 
 export default async function ProgressPage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string }>
+  searchParams: Promise<{
+    year?: string
+    period?: string
+    from?: string
+    to?: string
+  }>
 }): Promise<React.ReactElement> {
   const actor = await requireRouteAccess('/progress')
-  const { year: qYear } = await searchParams
+  const query = await searchParams
   const currentYear = await getCurrentAcademicYear()
 
   if (isTeacher(actor.role)) {
@@ -48,21 +60,33 @@ export default async function ProgressPage({
   const pastYears = canViewPastYearProgress(actor.role)
   const years = pastYears ? await getAcademicYears() : []
   const yearId = pastYears
-    ? resolveYearId(years, qYear, currentYear.id)
+    ? resolveYearId(years, query.year, currentYear.id)
     : currentYear.id
-  const classes = await getClassesByAcademicYear(yearId)
+  const year = years.find((y) => y.id === yearId) ?? currentYear
+  const periods = await getReviewPeriods(yearId)
+  const period = choosePeriod(query, year, todayInSchoolTz(), periods)
+  const rows = await getProgressOverview(yearId, period.from, period.to)
+  const linkClass =
+    'rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200'
 
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-6xl">
       <PageHeader
         title="Progress"
         action={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {canViewProgressChangeLog(actor.role) && (
+              <>
+                <Link href="/progress?view=activity" className={linkClass}>
+                  Activity
+                </Link>
+                <Link href="/progress/changes" className={linkClass}>
+                  Change log
+                </Link>
+              </>
+            )}
             {canManageProgressSettings(actor.role) && (
-              <Link
-                href="/progress/settings"
-                className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200"
-              >
+              <Link href="/progress/settings" className={linkClass}>
                 Settings
               </Link>
             )}
@@ -72,7 +96,18 @@ export default async function ProgressPage({
           </div>
         }
       />
-      <ClassList classes={classes} />
+      <div className="mb-4">
+        <PeriodPicker
+          value={period.key}
+          from={period.from}
+          to={period.to}
+          periods={periods}
+          min={year.start_date}
+          max={year.end_date}
+          keep={{ year: yearId }}
+        />
+      </div>
+      <OverviewTable rows={rows} />
     </div>
   )
 }

@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireRouteAccess, type Actor } from '@/auth/require'
 import {
   getAcademicYears,
-  getClassesByAcademicYear,
   getClassesByTeacher,
   getCurrentAcademicYear,
+  getProgressOverview,
+  getReviewPeriods,
+  type ProgressOverviewRow,
 } from '@/db'
 
 import ProgressPage from './page'
@@ -14,15 +16,17 @@ import ProgressPage from './page'
 vi.mock('@/auth/require', () => ({ requireRouteAccess: vi.fn() }))
 vi.mock('@/db', () => ({
   getAcademicYears: vi.fn(),
-  getClassesByAcademicYear: vi.fn(),
   getClassesByTeacher: vi.fn(),
   getCurrentAcademicYear: vi.fn(),
+  getProgressOverview: vi.fn(),
+  getReviewPeriods: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`)
   }),
   useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/progress',
 }))
 vi.mock('next/link', () => ({
   default: ({
@@ -34,8 +38,36 @@ vi.mock('next/link', () => ({
   }) => <a href={href}>{children}</a>,
 }))
 
-const CURRENT = { id: 'y-now', code: '2026-27' }
-const PAST = { id: 'y-past', code: '2025-26' }
+const CURRENT = {
+  id: 'y-now',
+  code: '2026-27',
+  start_date: '2026-09-01',
+  end_date: '2027-08-31',
+}
+const PAST = {
+  id: 'y-past',
+  code: '2025-26',
+  start_date: '2025-09-01',
+  end_date: '2026-08-31',
+}
+
+function overviewRow(name: string): ProgressOverviewRow {
+  return {
+    class_id: name.toLowerCase(),
+    class_name: name,
+    year_group: 'Year 1',
+    teacher_name: 'Tom Teacher',
+    active: true,
+    students: 2,
+    positive: 3,
+    negative: 1,
+    homework_set: 2,
+    homework_marked: 1,
+    tests: 1,
+    graded_percent: 50,
+    last_entry_at: null,
+  }
+}
 
 function cls(id: string, name: string): Record<string, unknown> {
   return {
@@ -57,14 +89,21 @@ function as(role: Actor['role']): void {
   })
 }
 
-function params(year?: string): { searchParams: Promise<{ year?: string }> } {
-  return { searchParams: Promise.resolve(year ? { year } : {}) }
+function params(
+  year?: string,
+  extra: Record<string, string> = {},
+): { searchParams: Promise<Record<string, string>> } {
+  return {
+    searchParams: Promise.resolve(year ? { year, ...extra } : { ...extra }),
+  }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getCurrentAcademicYear).mockResolvedValue(CURRENT as never)
   vi.mocked(getAcademicYears).mockResolvedValue([CURRENT, PAST] as never)
+  vi.mocked(getReviewPeriods).mockResolvedValue([])
+  vi.mocked(getProgressOverview).mockResolvedValue([])
 })
 
 describe('ProgressPage', () => {
@@ -88,7 +127,7 @@ describe('ProgressPage', () => {
     )
     expect(screen.getByText('Beta')).toBeTruthy()
     expect(screen.queryByText('Settings')).toBeNull()
-    expect(getClassesByAcademicYear).not.toHaveBeenCalled()
+    expect(getProgressOverview).not.toHaveBeenCalled()
   })
 
   it('says so when a teacher has no classes', async () => {
@@ -98,26 +137,63 @@ describe('ProgressPage', () => {
     expect(screen.getByText('No classes to show.')).toBeTruthy()
   })
 
-  it('lets admin and headteacher pick any year and reach settings', async () => {
+  it('shows admin and headteacher the year’s overview and their links', async () => {
     as('headteacher')
-    vi.mocked(getClassesByAcademicYear).mockResolvedValue([
-      cls('g', 'Gamma'),
-    ] as never)
+    vi.mocked(getProgressOverview).mockResolvedValue([overviewRow('Gamma')])
     render(await ProgressPage(params(PAST.id)))
-    expect(getClassesByAcademicYear).toHaveBeenCalledWith(PAST.id)
+    expect(getProgressOverview).toHaveBeenCalledWith(
+      PAST.id,
+      '2025-09-01',
+      '2026-08-31',
+    )
+    expect(getReviewPeriods).toHaveBeenCalledWith(PAST.id)
     expect(screen.getByLabelText('Academic year')).toBeTruthy()
+    expect(screen.getByLabelText('Period')).toBeTruthy()
+    expect(screen.getByText('Gamma').getAttribute('href')).toBe(
+      '/progress/gamma',
+    )
     expect(screen.getByText('Settings').getAttribute('href')).toBe(
       '/progress/settings',
     )
-    expect(screen.getByText('2 students')).toBeTruthy()
+    expect(screen.getByText('Activity').getAttribute('href')).toBe(
+      '/progress?view=activity',
+    )
+    expect(screen.getByText('Change log').getAttribute('href')).toBe(
+      '/progress/changes',
+    )
   })
 
-  it('keeps the secretary on the current year, with no settings', async () => {
+  it('uses the chosen review period', async () => {
+    as('admin')
+    vi.mocked(getReviewPeriods).mockResolvedValue([
+      {
+        id: 'p1',
+        name: 'Autumn',
+        start_date: '2026-09-01',
+        end_date: '2026-12-18',
+      },
+    ] as never)
+    render(await ProgressPage(params(CURRENT.id, { period: 'p1' })))
+    expect(getProgressOverview).toHaveBeenCalledWith(
+      CURRENT.id,
+      '2026-09-01',
+      '2026-12-18',
+    )
+  })
+
+  it('keeps the secretary on the current year, with no settings or change log', async () => {
     as('secretary')
-    vi.mocked(getClassesByAcademicYear).mockResolvedValue([])
+    vi.mocked(getProgressOverview).mockResolvedValue([overviewRow('Alpha')])
     render(await ProgressPage(params(PAST.id)))
-    expect(getClassesByAcademicYear).toHaveBeenCalledWith(CURRENT.id)
+    expect(getProgressOverview).toHaveBeenCalledWith(
+      CURRENT.id,
+      expect.any(String),
+      expect.any(String),
+    )
+    expect(screen.getByText('Alpha')).toBeTruthy()
     expect(screen.queryByLabelText('Academic year')).toBeNull()
     expect(screen.queryByText('Settings')).toBeNull()
+    expect(screen.queryByText('Change log')).toBeNull()
+    expect(screen.queryByText('Activity')).toBeNull()
   })
 })

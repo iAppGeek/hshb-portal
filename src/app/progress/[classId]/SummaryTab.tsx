@@ -7,8 +7,8 @@ import {
 import { choosePeriod } from '@/lib/progress'
 
 import PrintButton from '../../classes/PrintButton'
+import PeriodPicker from '../_components/PeriodPicker'
 
-import PeriodPicker from './PeriodPicker'
 import SummaryTable from './SummaryTable'
 
 export type SummaryParams = { period?: string; from?: string; to?: string }
