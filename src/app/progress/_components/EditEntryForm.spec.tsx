@@ -5,12 +5,12 @@ import {
   updateGradeAction,
   updateNoteAction,
   updatePointAction,
-} from '../../../actions'
+} from '../actions'
 
 import EditEntryForm from './EditEntryForm'
 import { timelineEntry } from './fixtures'
 
-vi.mock('../../../actions', () => ({
+vi.mock('../actions', () => ({
   updatePointAction: vi.fn(),
   updateGradeAction: vi.fn(),
   updateNoteAction: vi.fn(),

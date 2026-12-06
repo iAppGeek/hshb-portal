@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  choosePeriod,
   defaultGradingScale,
   gradeLabel,
   GRADING_SCALES,
@@ -120,5 +121,72 @@ describe('undoMsLeft', () => {
   it('is zero once the window has passed', () => {
     expect(undoMsLeft(created, new Date('2026-12-05T10:05:00.000Z'))).toBe(0)
     expect(undoMsLeft(created, new Date('2026-12-05T11:00:00.000Z'))).toBe(0)
+  })
+})
+
+describe('choosePeriod', () => {
+  const PERIODS = [
+    {
+      id: 'p1',
+      name: 'Autumn review',
+      start_date: '2026-09-01',
+      end_date: '2026-12-18',
+    },
+  ]
+
+  it('defaults to the year so far', () => {
+    expect(
+      choosePeriod({}, { ...YEAR, code: '2026-27' }, '2026-12-05', PERIODS),
+    ).toEqual({
+      key: 'year',
+      from: '2026-09-01',
+      to: '2026-12-05',
+      label: '2026-27 so far',
+    })
+  })
+
+  it('uses a review period by id', () => {
+    expect(
+      choosePeriod(
+        { period: 'p1' },
+        { ...YEAR, code: '2026-27' },
+        '2026-12-05',
+        PERIODS,
+      ),
+    ).toMatchObject({
+      key: 'p1',
+      from: '2026-09-01',
+      to: '2026-12-18',
+      label: 'Autumn review',
+    })
+  })
+
+  it('keeps a custom range inside the year, and ignores a backwards one', () => {
+    const y = { ...YEAR, code: '2026-27' }
+    expect(
+      choosePeriod(
+        { period: 'custom', from: '2026-01-01', to: '2026-10-31' },
+        y,
+        '2026-12-05',
+        [],
+      ),
+    ).toMatchObject({ key: 'custom', from: '2026-09-01', to: '2026-10-31' })
+    expect(
+      choosePeriod(
+        { period: 'custom', from: '2026-11-01', to: '2026-10-01' },
+        y,
+        '2026-12-05',
+        [],
+      ).key,
+    ).toBe('year')
+    expect(choosePeriod({ period: 'nope' }, y, '2026-12-05', []).key).toBe(
+      'year',
+    )
+  })
+
+  it('stops at the year end for a past year', () => {
+    expect(
+      choosePeriod({}, { ...YEAR, code: '2026-27' }, '2028-01-01', []).to,
+    ).toBe('2027-07-31')
   })
 })

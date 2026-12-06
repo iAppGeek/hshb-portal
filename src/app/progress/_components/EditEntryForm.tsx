@@ -23,7 +23,7 @@ import {
   updateNoteAction,
   updatePointAction,
   updateTargetAction,
-} from '../../../actions'
+} from '../actions'
 
 type EditableEntry = FeedEntry & { entity: EditableEntity }
 

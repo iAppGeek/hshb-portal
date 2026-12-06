@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import type { FeedEntry, HistoryEntry } from '@/db'
@@ -13,11 +14,11 @@ import {
   deleteEntryAction,
   getEntryHistoryAction,
   undoEntriesAction,
-} from '../../../actions'
-import { entryHeadline } from '../../../_components/entries'
-import UndoButton from '../../../_components/UndoButton'
-import { useNow } from '../../../_components/useNow'
+} from '../actions'
 
+import { entryHeadline } from './entries'
+import UndoButton from './UndoButton'
+import { useNow } from './useNow'
 import EditEntryForm from './EditEntryForm'
 
 export type TimelineEntry = FeedEntry & {
@@ -33,6 +34,8 @@ type Props = {
   names: Record<string, string>
   categories: { id: string; name: string }[]
   dateRange: { min: string; max: string } | null
+  /** Name the student on each entry (a class's or the school's feed). */
+  showStudent?: boolean
 }
 
 function History({
@@ -118,6 +121,7 @@ export default function Timeline({
   names,
   categories,
   dateRange,
+  showStudent = false,
 }: Props): React.ReactElement {
   const router = useRouter()
   const [editing, setEditing] = useState<string | null>(null)
@@ -165,6 +169,17 @@ export default function Timeline({
                         month: 'short',
                       })}
                     </span>{' '}
+                    {showStudent && (
+                      <>
+                        <Link
+                          href={`/progress/${e.class_id}/students/${e.student_id}`}
+                          className="font-medium text-blue-700 hover:text-blue-900"
+                        >
+                          {e.student_first_name} {e.student_last_name}
+                        </Link>
+                        {' · '}
+                      </>
+                    )}
                     <span className="font-medium text-gray-900">
                       {entryHeadline(e)}
                     </span>

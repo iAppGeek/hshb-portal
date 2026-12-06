@@ -4,15 +4,16 @@ import { useState } from 'react'
 import Link from 'next/link'
 
 import { DialogFrame } from '@/components/dialogs'
-import type { GradeRow, NoteRow } from '@/db'
+import type { GradeRow, NoteRow, TargetRow } from '@/db'
 import { formatTimeInSchoolTz } from '@/lib/datetime'
 import { POINT_NOTE_MAX, type GradingScale } from '@/lib/progress'
 import { canUndoEntry, type ProgressActor } from '@/lib/progressAccess'
 
-import { addNoteAction, recordGradeAction } from '../actions'
+import { addNoteAction, addTargetAction, recordGradeAction } from '../actions'
 import { entryHeadline, type BoardEntry } from '../_components/entries'
 import GradeForm, { type SkillOption } from '../_components/GradeForm'
 import NoteForm from '../_components/NoteForm'
+import TargetForm from '../_components/TargetForm'
 import UndoButton from '../_components/UndoButton'
 import { useNow } from '../_components/useNow'
 
@@ -35,6 +36,7 @@ type Props = {
   onUndo: (entity: BoardEntry['entity'], ids: string[]) => void
   onGraded: (row: GradeRow) => void
   onNoted: (row: NoteRow) => void
+  onTargeted: (row: TargetRow) => void
   onClose: () => void
 }
 
@@ -92,10 +94,11 @@ export default function QuickEntrySheet({
   onUndo,
   onGraded,
   onNoted,
+  onTargeted,
   onClose,
 }: Props): React.ReactElement {
   const [note, setNote] = useState('')
-  const [form, setForm] = useState<'grade' | 'note' | null>(null)
+  const [form, setForm] = useState<'grade' | 'note' | 'target' | null>(null)
   const single = students.length === 1 ? students[0] : null
   const recent = single ? entries.filter((e) => e.student_id === single.id) : []
   // Ticks only while there is something the countdowns could apply to.
@@ -173,6 +176,13 @@ export default function QuickEntrySheet({
               >
                 Note
               </button>
+              <button
+                type="button"
+                onClick={() => setForm('target')}
+                className="rounded-lg bg-white px-3 py-1.5 font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
+              >
+                Target
+              </button>
               <Link
                 href="/incidents/new?type=behaviour"
                 className="rounded-lg bg-white px-3 py-1.5 font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
@@ -211,6 +221,22 @@ export default function QuickEntrySheet({
             action={addNoteAction}
             onSaved={(row) => {
               onNoted(row)
+              setForm(null)
+            }}
+            onCancel={() => setForm(null)}
+          />
+        </div>
+      )}
+
+      {single && form === 'target' && (
+        <div className="mt-4">
+          <TargetForm
+            classId={classId}
+            studentId={single.id}
+            date={date}
+            action={addTargetAction}
+            onSaved={(row) => {
+              onTargeted(row)
               setForm(null)
             }}
             onCancel={() => setForm(null)}

@@ -8,6 +8,7 @@ import QuickEntrySheet from './QuickEntrySheet'
 vi.mock('../actions', () => ({
   recordGradeAction: vi.fn(),
   addNoteAction: vi.fn(),
+  addTargetAction: vi.fn(),
 }))
 vi.mock('next/link', () => ({
   default: ({
@@ -64,6 +65,7 @@ function renderSheet(
     onUndo: vi.fn(),
     onGraded: vi.fn(),
     onNoted: vi.fn(),
+    onTargeted: vi.fn(),
     onClose: vi.fn(),
     ...props,
   }

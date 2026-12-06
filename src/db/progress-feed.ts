@@ -418,3 +418,32 @@ export async function getEntryHistory(
     .where(and(eq(auditLog.entity, entity), eq(auditLog.entityId, entityId)))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
 }
+
+/**
+ * The staff who have recorded anything in a class (or anywhere, without a
+ * class), by name: the choices for the feed's "Recorded by" filter.
+ */
+export async function getFeedRecorders(
+  classId?: string,
+): Promise<{ id: string; first_name: string; last_name: string }[]> {
+  const inClass = classId ? sql`= ${classId}` : sql`is not null`
+  const rows = await db.execute<{
+    id: string
+    first_name: string
+    last_name: string
+  }>(sql`
+    select s.id, s.first_name, s.last_name
+    from staff s
+    where s.id in (
+      select created_by from behaviour_points where class_id ${inClass}
+      union select created_by from skill_grades where class_id ${inClass}
+      union select created_by from student_notes where class_id ${inClass}
+      union select created_by from student_targets where class_id ${inClass}
+      union select r.created_by from homework_records r
+        join homework h on h.id = r.homework_id where h.class_id ${inClass}
+      union select r.created_by from assessment_results r
+        join assessments a on a.id = r.assessment_id where a.class_id ${inClass}
+    )
+    order by s.last_name, s.first_name, s.id`)
+  return [...rows]
+}

@@ -5,14 +5,14 @@ import {
   deleteEntryAction,
   getEntryHistoryAction,
   undoEntriesAction,
-} from '../../../actions'
+} from '../actions'
 
 import { timelineEntry } from './fixtures'
 import Timeline from './Timeline'
 
 const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
-vi.mock('../../../actions', () => ({
+vi.mock('../actions', () => ({
   deleteEntryAction: vi.fn(),
   getEntryHistoryAction: vi.fn(),
   undoEntriesAction: vi.fn(),

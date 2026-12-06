@@ -3,7 +3,7 @@
 import { useCallback, useState, useTransition } from 'react'
 import clsx from 'clsx'
 
-import type { GradeRow, NoteRow, PointRow } from '@/db'
+import type { GradeRow, NoteRow, PointRow, TargetRow } from '@/db'
 import type { BehaviourKind, GradingScale } from '@/lib/progress'
 import type { ProgressActor } from '@/lib/progressAccess'
 
@@ -323,6 +323,22 @@ export default function LessonBoard({
             )
           }
           onNoted={(row: NoteRow) => added(noteEntry(row))}
+          onTargeted={(row: TargetRow) =>
+            added({
+              entity: 'student_target',
+              id: row.id,
+              student_id: row.student_id,
+              class_id: row.class_id,
+              date: row.set_on,
+              title: 'target',
+              value: null,
+              scale: null,
+              status: row.status,
+              detail: row.body,
+              created_by: row.created_by,
+              created_at: row.created_at,
+            })
+          }
           onClose={() => setSheetFor(null)}
         />
       )}

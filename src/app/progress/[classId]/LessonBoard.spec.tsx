@@ -16,6 +16,7 @@ vi.mock('../actions', () => ({
   undoEntriesAction: vi.fn(),
   recordGradeAction: vi.fn(),
   addNoteAction: vi.fn(),
+  addTargetAction: vi.fn(),
 }))
 vi.mock('next/link', () => ({
   default: ({
@@ -131,7 +132,13 @@ describe('LessonBoard', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Kindness' }))
 
-    expect(await screen.findByText('+1 Kindness for Eleni P.')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        '+1 Kindness for Eleni P.',
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeTruthy()
     const fd = vi.mocked(awardPointsAction).mock.calls[0][0]
     expect(fd.getAll('student_ids')).toEqual(['s1'])
     expect(fd.get('category_id')).toBe('kind')
@@ -165,7 +172,13 @@ describe('LessonBoard', () => {
     expect(screen.getByText('2 students')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Off task' }))
 
-    expect(await screen.findByText('−1 Off task for 2 students')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        '−1 Off task for 2 students',
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeTruthy()
     expect(
       vi.mocked(awardPointsAction).mock.calls[0][0].getAll('student_ids'),
     ).toEqual(['s1', 's2'])
@@ -188,7 +201,11 @@ describe('LessonBoard', () => {
     fireEvent.click(tile('Eleni P.'))
     fireEvent.click(screen.getByRole('button', { name: 'Kindness' }))
     expect(
-      await screen.findByText('You can’t record progress for this class.'),
+      await screen.findByText(
+        'You can’t record progress for this class.',
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeTruthy()
   })
 

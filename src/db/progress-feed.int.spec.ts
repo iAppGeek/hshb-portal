@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { logAuditEvent } from './audit-log'
 import { awardPoints, updatePoint } from './behaviour-points'
-import { getEntryHistory, getEntryMeta, getProgressFeed } from './progress-feed'
+import {
+  getEntryHistory,
+  getEntryMeta,
+  getFeedRecorders,
+  getProgressFeed,
+} from './progress-feed'
 import { recordGrade } from './skill-grades'
 import { addNote } from './student-notes'
 import { resetDatabase, SEED } from './test-db'
@@ -172,5 +177,22 @@ describe('getEntryHistory', () => {
       ['create', 'Tom Teacher', { note: 'Chatting' }],
     ])
     expect(await getEntryHistory('skill_grade', pointId)).toEqual([])
+  })
+})
+
+describe('getFeedRecorders', () => {
+  it('lists who recorded anything in a class, or anywhere', async () => {
+    expect(
+      (await getFeedRecorders(SEED.classes.alpha)).map((s) => s.first_name),
+      // The admin only changed an entry, so isn't listed.
+    ).toEqual(['Helen', 'Tom'])
+    expect(
+      (await getFeedRecorders(SEED.classes.beta)).map((s) => s.first_name),
+    ).toEqual(['Sarah'])
+    expect((await getFeedRecorders()).map((s) => s.first_name)).toEqual([
+      'Helen',
+      'Sarah',
+      'Tom',
+    ])
   })
 })

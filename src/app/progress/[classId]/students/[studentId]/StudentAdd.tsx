@@ -7,11 +7,13 @@ import { POINT_NOTE_MAX, type GradingScale } from '@/lib/progress'
 
 import {
   addNoteAction,
+  addTargetAction,
   awardPointsAction,
   recordGradeAction,
 } from '../../../actions'
 import GradeForm, { type SkillOption } from '../../../_components/GradeForm'
 import NoteForm from '../../../_components/NoteForm'
+import TargetForm from '../../../_components/TargetForm'
 import type { CategoryOption } from '../../LessonBoard'
 
 type Props = {
@@ -27,6 +29,7 @@ const TABS = [
   { key: 'point', label: 'Point' },
   { key: 'grade', label: 'Grade' },
   { key: 'note', label: 'Note' },
+  { key: 'target', label: 'Target' },
 ] as const
 
 /** Adds a point, grade or note for one student, for a chosen date. */
@@ -162,6 +165,18 @@ export default function StudentAdd({
           date={date}
           action={addNoteAction}
           onSaved={() => saved('Note')}
+          onCancel={() => setTab('point')}
+        />
+      )}
+
+      {tab === 'target' && (
+        <TargetForm
+          key={`${date}-${saves}`}
+          classId={classId}
+          studentId={studentId}
+          date={date}
+          action={addTargetAction}
+          onSaved={() => saved('Target')}
           onCancel={() => setTab('point')}
         />
       )}

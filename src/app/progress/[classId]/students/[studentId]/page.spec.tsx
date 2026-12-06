@@ -6,6 +6,7 @@ import {
   getBehaviourCategories,
   getCurrentAcademicYear,
   getLatestGrades,
+  getOpenTargets,
   getProgressClass,
   getProgressFeed,
   getProgressSkills,
@@ -14,7 +15,8 @@ import {
   type ProgressClass,
 } from '@/db'
 
-import { timelineEntry } from './fixtures'
+import { timelineEntry } from '../../../_components/fixtures'
+
 import StudentProgressPage from './page'
 
 vi.mock('@/auth/require', () => ({ requireSession: vi.fn() }))
@@ -22,6 +24,7 @@ vi.mock('@/db', () => ({
   getBehaviourCategories: vi.fn(),
   getCurrentAcademicYear: vi.fn(),
   getLatestGrades: vi.fn(),
+  getOpenTargets: vi.fn(),
   getProgressClass: vi.fn(),
   getProgressFeed: vi.fn(),
   getProgressSkills: vi.fn(),
@@ -133,6 +136,21 @@ beforeEach(() => {
           }),
         ],
   )
+  vi.mocked(getOpenTargets).mockResolvedValue([
+    {
+      id: 't1',
+      student_id: 's1',
+      class_id: 'c1',
+      set_on: '2026-10-03',
+      body: 'Speak up in class',
+      status: 'open',
+      closed_on: null,
+      created_by: 'me',
+      updated_by: null,
+      created_at: '2026-10-03T10:00:00Z',
+      updated_at: '2026-10-03T10:00:00Z',
+    },
+  ])
   vi.mocked(getBehaviourCategories).mockResolvedValue([])
   vi.mocked(getProgressSkills).mockResolvedValue([])
 })
@@ -152,6 +170,8 @@ describe('StudentProgressPage', () => {
     expect(screen.getByLabelText('up')).toBeTruthy()
     expect(screen.getByText('This year: 1 → 2 → 3')).toBeTruthy()
     expect(screen.getByText('Read aloud')).toBeTruthy()
+    expect(screen.getByText('Speak up in class')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Achieved' })).toBeTruthy()
     expect(screen.getByText('Full record ▸').getAttribute('href')).toBe(
       '/students/s1',
     )

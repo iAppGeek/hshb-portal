@@ -248,6 +248,7 @@ export {
   getClassRosterOn,
   getProgressClass,
   getStudentInClass,
+  getClassStudentsInYear,
 } from './progress-rules'
 export type { ProgressClass, RosterStudent } from './progress-rules'
 export {
@@ -287,7 +288,12 @@ export {
 export type { GradeRow, SkillGradeSummary } from './skill-grades'
 export { addNote, getNoteById, updateNote, deleteNote } from './student-notes'
 export type { NoteRow } from './student-notes'
-export { getProgressFeed, getEntryMeta, getEntryHistory } from './progress-feed'
+export {
+  getProgressFeed,
+  getEntryMeta,
+  getEntryHistory,
+  getFeedRecorders,
+} from './progress-feed'
 export type {
   FeedEntry,
   FeedFilter,

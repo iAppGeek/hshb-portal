@@ -7,12 +7,12 @@ import {
   getBehaviourCategories,
   getCurrentAcademicYear,
   getLatestGrades,
+  getOpenTargets,
   getProgressClass,
   getProgressFeed,
   getProgressSkills,
   getStudentInClass,
   getStudentPointSummary,
-  type ProgressClass,
 } from '@/db'
 import { todayInSchoolTz } from '@/lib/datetime'
 import { personName } from '@/lib/format'
@@ -22,17 +22,15 @@ import {
   recordableRange,
   type NoteKind,
 } from '@/lib/progress'
-import {
-  canEditEntry,
-  canRecordForClass,
-  canViewClassProgress,
-} from '@/lib/progressAccess'
+import { canRecordForClass, canViewClassProgress } from '@/lib/progressAccess'
 
 import PageHeader from '../../../../_components/PageHeader'
 import SectionCard from '../../../../_components/SectionCard'
+import { withEditRights } from '../../../_components/editRights'
+import Timeline from '../../../_components/Timeline'
+import TargetList from '../../../_components/TargetList'
 
 import StudentAdd from './StudentAdd'
-import Timeline from './Timeline'
 
 export const metadata: Metadata = { title: 'Student progress' }
 
@@ -84,41 +82,36 @@ export default async function StudentProgressPage({
   const to = range?.max ?? cls.year.start_date
   const page = Math.max(1, Number.parseInt(qPage ?? '1', 10) || 1)
 
-  const [points, grades, feed, notes, categories, skills] = await Promise.all([
-    getStudentPointSummary(student.id, from, to),
-    getLatestGrades(student.id, from, to),
-    getProgressFeed({
-      studentId: student.id,
-      from,
-      to,
-      limit: PAGE_SIZE + 1,
-      offset: (page - 1) * PAGE_SIZE,
-    }),
-    getProgressFeed({
-      studentId: student.id,
-      from,
-      to,
-      types: ['student_note'],
-      limit: 3,
-    }),
-    getBehaviourCategories(),
-    getProgressSkills(),
-  ])
+  const [points, grades, feed, notes, categories, skills, targets] =
+    await Promise.all([
+      getStudentPointSummary(student.id, from, to),
+      getLatestGrades(student.id, from, to),
+      getProgressFeed({
+        studentId: student.id,
+        from,
+        to,
+        limit: PAGE_SIZE + 1,
+        offset: (page - 1) * PAGE_SIZE,
+      }),
+      getProgressFeed({
+        studentId: student.id,
+        from,
+        to,
+        types: ['student_note'],
+        limit: 3,
+      }),
+      getBehaviourCategories(),
+      getProgressSkills(),
+      getOpenTargets(student.id),
+    ])
 
-  // Whether this viewer may change each entry depends on its own class.
-  const entryClasses = new Map<string, ProgressClass | null>([[cls.id, cls]])
-  for (const id of new Set(feed.map((e) => e.class_id))) {
-    if (!entryClasses.has(id)) entryClasses.set(id, await getProgressClass(id))
-  }
-  const entries = feed.slice(0, PAGE_SIZE).map((e) => {
-    const entryClass = entryClasses.get(e.class_id)
-    return {
-      ...e,
-      can_edit:
-        !!entryClass &&
-        canEditEntry(actor, e, entryClass, currentYear.id, today),
-    }
-  })
+  const entries = await withEditRights(
+    feed.slice(0, PAGE_SIZE),
+    actor,
+    currentYear.id,
+    today,
+    [cls],
+  )
   const hasMore = feed.length > PAGE_SIZE
 
   const canRecord =
@@ -177,7 +170,7 @@ export default async function StudentProgressPage({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <SectionCard title="Points this year">
           <div className="space-y-2 p-4 text-sm">
             <p className="text-lg font-semibold tabular-nums">
@@ -220,6 +213,18 @@ export default async function StudentProgressPage({
                 ))}
               </ul>
             )}
+          </div>
+        </SectionCard>
+        <SectionCard title="Open targets">
+          <div className="p-4">
+            <TargetList
+              targets={targets.map((t) => ({
+                id: t.id,
+                body: t.body,
+                set_on: t.set_on,
+              }))}
+              canRecord={canRecord}
+            />
           </div>
         </SectionCard>
         <SectionCard title="Recent notes">

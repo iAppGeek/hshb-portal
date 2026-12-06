@@ -186,6 +186,60 @@ export function isRecordableDate(
   return range !== null && date >= range.min && date <= range.max
 }
 
+export type PeriodChoice = {
+  /** 'year', a review period id, or 'custom'. */
+  key: string
+  from: string
+  to: string
+  label: string
+}
+
+/**
+ * The period a summary covers, from the query: a review period by id, a
+ * custom range (kept inside the year), or by default the year so far.
+ */
+export function choosePeriod(
+  query: { period?: string; from?: string; to?: string },
+  year: { code: string; start_date: string; end_date: string },
+  today: string,
+  periods: readonly {
+    id: string
+    name: string
+    start_date: string
+    end_date: string
+  }[],
+): PeriodChoice {
+  const yearTo = year.end_date < today ? year.end_date : today
+  const whole: PeriodChoice = {
+    key: 'year',
+    from: year.start_date,
+    to: yearTo < year.start_date ? year.start_date : yearTo,
+    label: `${year.code} so far`,
+  }
+  const period = periods.find((p) => p.id === query.period)
+  if (period)
+    return {
+      key: period.id,
+      from: period.start_date,
+      to: period.end_date,
+      label: period.name,
+    }
+  const iso = /^\d{4}-\d{2}-\d{2}$/
+  if (
+    query.period === 'custom' &&
+    query.from &&
+    query.to &&
+    iso.test(query.from) &&
+    iso.test(query.to)
+  ) {
+    const from = query.from < year.start_date ? year.start_date : query.from
+    const to = query.to > year.end_date ? year.end_date : query.to
+    if (from <= to)
+      return { key: 'custom', from, to, label: `${from} to ${to}` }
+  }
+  return whole
+}
+
 /** Whether a teacher may still change an entry for `lessonDate` on `today`. */
 export function withinTeacherEditWindow(
   lessonDate: string,

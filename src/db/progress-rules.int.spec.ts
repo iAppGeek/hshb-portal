@@ -8,6 +8,7 @@ import { db } from './client'
 import {
   assertRecordable,
   getClassRosterOn,
+  getClassStudentsInYear,
   getProgressClass,
   getStudentInClass,
   type ProgressClass,
@@ -134,5 +135,13 @@ describe('getStudentInClass', () => {
     const beta = (await getProgressClass(SEED.classes.beta))!
     expect(await getStudentInClass(beta, SEED.students.alice)).toBeNull()
     expect(await getStudentInClass(beta, 'nonsense')).toBeNull()
+  })
+})
+
+describe('getClassStudentsInYear', () => {
+  it('lists everyone in the class that year, by name', async () => {
+    expect(
+      (await getClassStudentsInYear(alpha)).map((s) => s.first_name),
+    ).toEqual(['Alice', 'Bob', 'Carol'])
   })
 })

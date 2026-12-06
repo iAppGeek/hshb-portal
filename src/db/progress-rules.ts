@@ -166,3 +166,28 @@ export async function getStudentInClass(
     )
   return row ?? null
 }
+
+/** Everyone in the class at any time in its academic year, by name. */
+export async function getClassStudentsInYear(
+  cls: ProgressClass,
+): Promise<{ id: string; first_name: string; last_name: string }[]> {
+  return db
+    .selectDistinct({
+      id: students.id,
+      first_name: students.firstName,
+      last_name: students.lastName,
+    })
+    .from(studentClasses)
+    .innerJoin(students, eq(students.id, studentClasses.studentId))
+    .where(
+      and(
+        eq(studentClasses.classId, cls.id),
+        staysOverlapping(
+          studentClasses,
+          cls.year.start_date,
+          cls.year.end_date,
+        ),
+      ),
+    )
+    .orderBy(asc(students.lastName), asc(students.firstName), asc(students.id))
+}

@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm'
 
 import { todayInSchoolTz } from '@/lib/datetime'
 import { DbError } from '@/lib/db-error'
+import { isUuid } from '@/lib/uuid'
 import { isRecordableDate, type AssessmentKind } from '@/lib/progress'
 
 import { toSnake, type Snake } from './casing'
@@ -77,6 +78,7 @@ export async function createAssessment(
 export async function getAssessmentById(
   id: string,
 ): Promise<AssessmentRow | null> {
+  if (!isUuid(id)) return null
   const [row] = await db
     .select()
     .from(assessments)

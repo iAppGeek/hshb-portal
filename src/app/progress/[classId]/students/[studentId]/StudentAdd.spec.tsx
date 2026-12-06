@@ -11,6 +11,7 @@ vi.mock('../../../actions', () => ({
   awardPointsAction: vi.fn(),
   recordGradeAction: vi.fn(),
   addNoteAction: vi.fn(),
+  addTargetAction: vi.fn(),
 }))
 
 function renderAdd(): void {

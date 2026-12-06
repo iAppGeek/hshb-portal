@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm'
 
 import { formatCalendarDate, todayInSchoolTz } from '@/lib/datetime'
 import { DbError } from '@/lib/db-error'
+import { isUuid } from '@/lib/uuid'
 import { isRecordableDate, type HomeworkStatus } from '@/lib/progress'
 
 import { toSnake, type Snake } from './casing'
@@ -91,6 +92,7 @@ export async function setHomework(
 }
 
 export async function getHomeworkById(id: string): Promise<HomeworkRow | null> {
+  if (!isUuid(id)) return null
   const [row] = await db.select().from(homework).where(eq(homework.id, id))
   return row ? toSnake(row) : null
 }
