@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { todayInSchoolTz } from '@/lib/datetime'
+
 import { logAuditEvent } from './audit-log'
 import { awardPoints, updatePoint } from './behaviour-points'
 import {
   getEntryHistory,
   getEntryMeta,
   getFeedRecorders,
+  getProgressChanges,
   getProgressFeed,
 } from './progress-feed'
 import { recordGrade } from './skill-grades'
@@ -194,5 +197,114 @@ describe('getFeedRecorders', () => {
       'Sarah',
       'Tom',
     ])
+  })
+})
+
+describe('getProgressChanges', () => {
+  const CHANGE = '99000000-0000-4000-8000-000000000001'
+  const SETTING = '99000000-0000-4000-8000-000000000002'
+  const OTHER = '99000000-0000-4000-8000-000000000003'
+
+  beforeAll(async () => {
+    logAuditEvent({
+      staffId: SEED.staff.teacher,
+      action: 'update',
+      entity: 'behaviour_point',
+      entityId: CHANGE,
+      details: {
+        student_id: SEED.students.alice,
+        class_id: SEED.classes.alpha,
+        changes: { note: { from: 'a', to: 'b' } },
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    logAuditEvent({
+      staffId: SEED.staff.admin,
+      action: 'create',
+      entity: 'behaviour_category',
+      entityId: SETTING,
+      details: { name: 'Teamwork' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    logAuditEvent({
+      staffId: SEED.staff.teacher2,
+      action: 'delete',
+      entity: 'student_note',
+      entityId: CHANGE,
+      details: {
+        student_id: SEED.students.carol,
+        class_id: SEED.classes.beta,
+        body: 'Gone',
+      },
+    })
+    // Not a progress table, so never in the log.
+    logAuditEvent({
+      staffId: SEED.staff.admin,
+      action: 'update',
+      entity: 'student',
+      entityId: OTHER,
+      details: { student_id: SEED.students.alice },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  })
+
+  it('reads progress audit rows newest first, with who, student and class', async () => {
+    const rows = await getProgressChanges({ limit: 3 })
+    expect(rows.map((r) => [r.entity, r.action, r.staff_name])).toEqual([
+      ['student_note', 'delete', 'Sarah Teacher'],
+      ['behaviour_category', 'create', 'Alice Admin'],
+      ['behaviour_point', 'update', 'Tom Teacher'],
+    ])
+    expect(rows[0]).toMatchObject({
+      student_name: 'Carol Student',
+      class_name: 'Beta',
+      student_id: SEED.students.carol,
+      class_id: SEED.classes.beta,
+      entity_id: CHANGE,
+    })
+    expect(rows[1]).toMatchObject({ student_name: null, class_name: null })
+    const all = await getProgressChanges({ limit: 100 })
+    expect(all.some((r) => r.entity === 'student')).toBe(false)
+  })
+
+  it('filters by staff, class, student, type and action', async () => {
+    const entities = async (
+      filter: Parameters<typeof getProgressChanges>[0],
+    ): Promise<string[]> =>
+      (await getProgressChanges({ ...filter, limit: 100 }))
+        .filter((r) => [CHANGE, SETTING].includes(r.entity_id ?? ''))
+        .map((r) => r.entity)
+
+    expect(await entities({ staffId: SEED.staff.admin })).toEqual([
+      'behaviour_category',
+    ])
+    expect(await entities({ classId: SEED.classes.alpha })).toEqual([
+      'behaviour_point',
+    ])
+    expect(await entities({ studentId: SEED.students.carol })).toEqual([
+      'student_note',
+    ])
+    expect(await entities({ entity: 'behaviour_category' })).toEqual([
+      'behaviour_category',
+    ])
+    expect(await entities({ action: 'delete' })).toEqual(['student_note'])
+    expect(await entities({ entity: 'student' })).toEqual([])
+  })
+
+  it('filters by school-day dates and pages', async () => {
+    const today = todayInSchoolTz()
+    const inRange = await getProgressChanges({
+      from: today,
+      to: today,
+      entity: 'behaviour_category',
+    })
+    expect(inRange.map((r) => r.entity_id)).toContain(SETTING)
+    expect(
+      await getProgressChanges({ from: '2000-01-01', to: '2000-01-02' }),
+    ).toEqual([])
+    expect(await getProgressChanges({ from: '2999-01-01' })).toEqual([])
+    const first = await getProgressChanges({ limit: 1 })
+    const second = await getProgressChanges({ limit: 1, offset: 1 })
+    expect(first[0].id).not.toBe(second[0].id)
   })
 })

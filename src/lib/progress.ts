@@ -273,6 +273,21 @@ export const PROGRESS_ENTITIES = {
 export type ProgressEntity =
   (typeof PROGRESS_ENTITIES)[keyof typeof PROGRESS_ENTITIES]
 
+/** What each audit entity is called in the change log. */
+export const PROGRESS_ENTITY_LABELS: Record<ProgressEntity, string> = {
+  behaviour_category: 'Behaviour category',
+  progress_skill: 'Skill',
+  review_period: 'Review period',
+  behaviour_point: 'Points',
+  skill_grade: 'Grades',
+  student_note: 'Notes',
+  student_target: 'Targets',
+  homework: 'Homework set',
+  homework_record: 'Homework marks',
+  assessment: 'Test',
+  assessment_result: 'Test marks',
+}
+
 /** The entry types that belong to a student (and appear in the feed). */
 export const ENTRY_ENTITIES = [
   PROGRESS_ENTITIES.behaviourPoint,

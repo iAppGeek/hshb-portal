@@ -12,6 +12,7 @@ import {
 } from './progress'
 
 const LABELS: Record<string, string> = {
+  name: 'Name',
   occurred_on: 'Date',
   assessed_on: 'Date',
   noted_on: 'Date',

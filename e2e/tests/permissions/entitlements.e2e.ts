@@ -50,6 +50,11 @@ const ROUTE_RULES: RouteRule[] = [
     redirectTo: '/dashboard',
   },
   {
+    route: '/progress/changes',
+    allowedRoles: ['admin', 'headteacher'],
+    redirectTo: '/dashboard',
+  },
+  {
     route: '/reports',
     allowedRoles: ['admin', 'headteacher', 'secretary'],
     redirectTo: '/dashboard',

@@ -78,6 +78,17 @@ describe('historyLines', () => {
   })
 })
 
+describe('historyLines for settings', () => {
+  it('names an added or renamed setting', () => {
+    expect(
+      historyLines('create', { name: 'Teamwork', kind: 'positive' }, {}),
+    ).toEqual(['Name: Teamwork', 'Kind: positive'])
+    expect(
+      historyLines('update', { changes: { name: { from: 'A', to: 'B' } } }, {}),
+    ).toEqual(['Name: A → B'])
+  })
+})
+
 describe('historyVerb', () => {
   it('names each action, telling an undo from a delete', () => {
     expect(historyVerb('create', {})).toBe('Added')

@@ -3,7 +3,11 @@ import 'server-only'
 import { and, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
 
-import type { EntryEntity, GradingScale } from '@/lib/progress'
+import {
+  PROGRESS_ENTITIES,
+  type EntryEntity,
+  type GradingScale,
+} from '@/lib/progress'
 
 import { db } from './client'
 import {
@@ -446,4 +450,93 @@ export async function getFeedRecorders(
     )
     order by s.last_name, s.first_name, s.id`)
   return [...rows]
+}
+
+/** One row of the change log: an audit row of any progress table. */
+export type ProgressChange = HistoryEntry & {
+  entity: string
+  entity_id: string | null
+  student_name: string | null
+  class_name: string | null
+  /** The class and student ids the audit row carries, if any. */
+  class_id: string | null
+  student_id: string | null
+}
+
+export type ChangeFilter = {
+  staffId?: string
+  classId?: string
+  studentId?: string
+  entity?: string
+  action?: string
+  /** Calendar dates in the school's time zone, both inclusive. */
+  from?: string
+  to?: string
+  limit?: number
+  offset?: number
+}
+
+/**
+ * Everything written to any progress table (entries, homework and tests,
+ * and the settings), newest first, including what was later deleted. Read
+ * from the audit log, so it names who and when but not the row's current
+ * state. Paged with `limit`/`offset`.
+ */
+export async function getProgressChanges(
+  filter: ChangeFilter = {},
+): Promise<ProgressChange[]> {
+  const entities = Object.values(PROGRESS_ENTITIES)
+  const conditions: (SQL | undefined)[] = [
+    filter.entity
+      ? eq(auditLog.entity, filter.entity)
+      : inArray(auditLog.entity, entities),
+    filter.staffId ? eq(auditLog.staffId, filter.staffId) : undefined,
+    filter.action ? eq(auditLog.action, filter.action) : undefined,
+    filter.classId
+      ? sql`${auditLog.details}->>'class_id' = ${filter.classId}`
+      : undefined,
+    filter.studentId
+      ? sql`${auditLog.details}->>'student_id' = ${filter.studentId}`
+      : undefined,
+    filter.from
+      ? sql`(${auditLog.createdAt} at time zone 'Europe/London')::date >= ${filter.from}::date`
+      : undefined,
+    filter.to
+      ? sql`(${auditLog.createdAt} at time zone 'Europe/London')::date <= ${filter.to}::date`
+      : undefined,
+  ]
+  const rows = await db
+    .select({
+      id: auditLog.id,
+      action: auditLog.action,
+      entity: auditLog.entity,
+      entity_id: auditLog.entityId,
+      details: auditLog.details,
+      staff_id: auditLog.staffId,
+      staff_name: sql<
+        string | null
+      >`${staff.firstName} || ' ' || ${staff.lastName}`,
+      created_at: auditLog.createdAt,
+      student_id: sql<string | null>`${students.id}`,
+      student_name: sql<
+        string | null
+      >`${students.firstName} || ' ' || ${students.lastName}`,
+      class_id: sql<string | null>`${classes.id}`,
+      class_name: classes.name,
+    })
+    .from(auditLog)
+    .leftJoin(staff, eq(staff.id, auditLog.staffId))
+    .leftJoin(
+      students,
+      sql`${students.id}::text = ${auditLog.details}->>'student_id'`,
+    )
+    .leftJoin(
+      classes,
+      sql`${classes.id}::text = ${auditLog.details}->>'class_id'`,
+    )
+    .where(and(...conditions))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(filter.limit ?? 50)
+    .offset(filter.offset ?? 0)
+  return rows
 }

@@ -293,12 +293,15 @@ export {
   getEntryMeta,
   getEntryHistory,
   getFeedRecorders,
+  getProgressChanges,
 } from './progress-feed'
 export type {
   FeedEntry,
   FeedFilter,
   EntryMeta,
   HistoryEntry,
+  ProgressChange,
+  ChangeFilter,
 } from './progress-feed'
 export {
   getReviewPeriods,

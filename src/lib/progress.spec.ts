@@ -8,6 +8,8 @@ import {
   isRecordableDate,
   isValidGrade,
   pointValue,
+  PROGRESS_ENTITIES,
+  PROGRESS_ENTITY_LABELS,
   recordableRange,
   SCALE_GRADES,
   SCALE_RANGE,
@@ -188,5 +190,14 @@ describe('choosePeriod', () => {
     expect(
       choosePeriod({}, { ...YEAR, code: '2026-27' }, '2028-01-01', []).to,
     ).toBe('2027-07-31')
+  })
+})
+
+describe('PROGRESS_ENTITY_LABELS', () => {
+  it('names every audited progress table', () => {
+    expect(Object.keys(PROGRESS_ENTITY_LABELS).sort()).toEqual(
+      Object.values(PROGRESS_ENTITIES).sort(),
+    )
+    expect(PROGRESS_ENTITY_LABELS.behaviour_category).toBe('Behaviour category')
   })
 })
