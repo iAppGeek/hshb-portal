@@ -284,3 +284,10 @@ export {
 export type { GradeRow, SkillGradeSummary } from './skill-grades'
 export { addNote, getNoteById, updateNote, deleteNote } from './student-notes'
 export type { NoteRow } from './student-notes'
+export { getProgressFeed, getEntryMeta, getEntryHistory } from './progress-feed'
+export type {
+  FeedEntry,
+  FeedFilter,
+  EntryMeta,
+  HistoryEntry,
+} from './progress-feed'
