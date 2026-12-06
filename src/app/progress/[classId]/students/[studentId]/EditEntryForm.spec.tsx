@@ -38,7 +38,7 @@ describe('EditEntryForm', () => {
     const onDone = vi.fn()
     render(
       <EditEntryForm
-        entry={timelineEntry()}
+        entry={{ ...timelineEntry(), entity: 'behaviour_point' }}
         categories={CATEGORIES}
         categoryId="cat1"
         dateRange={RANGE}
@@ -64,12 +64,13 @@ describe('EditEntryForm', () => {
   it('offers a grade on the row’s own scale', () => {
     render(
       <EditEntryForm
-        entry={timelineEntry({
+        entry={{
+          ...timelineEntry(),
           entity: 'skill_grade',
           scale: 'a_level',
           value: 4,
           detail: null,
-        })}
+        }}
         categories={[]}
         categoryId={null}
         dateRange={RANGE}
@@ -93,12 +94,13 @@ describe('EditEntryForm', () => {
     vi.mocked(updateNoteAction).mockResolvedValue({ error: 'Too late' })
     render(
       <EditEntryForm
-        entry={timelineEntry({
+        entry={{
+          ...timelineEntry(),
           entity: 'student_note',
           title: 'concern',
           detail: 'Tired',
           value: null,
-        })}
+        }}
         categories={[]}
         categoryId={null}
         dateRange={RANGE}

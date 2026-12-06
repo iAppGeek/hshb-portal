@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest'
 
 import {
+  createReviewPeriod,
+  deleteReviewPeriod,
+  getReviewPeriods,
+  updateReviewPeriod,
   createBehaviourCategory,
   createProgressSkill,
   deleteBehaviourCategory,
@@ -227,5 +231,59 @@ describe('skills', () => {
         created_by: SEED.staff.admin,
       }),
     ).rejects.toThrow('A skill called “Reading” already exists.')
+  })
+})
+
+describe('review periods', () => {
+  it('adds, orders, changes and deletes periods inside the year', async () => {
+    const spring = await createReviewPeriod({
+      academic_year_id: SEED.years.current,
+      name: 'Spring review',
+      start_date: '2027-01-04',
+      end_date: '2027-03-31',
+      created_by: SEED.staff.headteacher,
+    })
+    const autumn = await createReviewPeriod({
+      academic_year_id: SEED.years.current,
+      name: 'Autumn review',
+      start_date: '2026-09-01',
+      end_date: '2026-12-18',
+      created_by: SEED.staff.headteacher,
+    })
+    expect(
+      (await getReviewPeriods(SEED.years.current)).map((p) => p.name),
+    ).toEqual(['Autumn review', 'Spring review'])
+    expect(await getReviewPeriods(SEED.years.prior)).toEqual([])
+
+    const { before, after } = await updateReviewPeriod(spring.id, {
+      name: 'Spring',
+      start_date: '2027-01-04',
+      end_date: '2027-04-02',
+      updated_by: SEED.staff.admin,
+    })
+    expect(before.name).toBe('Spring review')
+    expect(after).toMatchObject({ name: 'Spring', end_date: '2027-04-02' })
+
+    expect((await deleteReviewPeriod(autumn.id)).id).toBe(autumn.id)
+  })
+
+  it('rejects dates outside the year, backwards dates and a repeated name', async () => {
+    const base = {
+      academic_year_id: SEED.years.current,
+      name: 'Summer',
+      start_date: '2027-05-01',
+      end_date: '2027-07-20',
+      created_by: SEED.staff.admin,
+    }
+    await expect(
+      createReviewPeriod({ ...base, end_date: '2027-09-30' }),
+    ).rejects.toThrow('A review period must fall within 2026-27.')
+    await expect(
+      createReviewPeriod({ ...base, end_date: '2027-04-01' }),
+    ).rejects.toThrow('The end date can’t be before the start date.')
+    await createReviewPeriod(base)
+    await expect(createReviewPeriod(base)).rejects.toThrow(
+      'A review period called “Summer” already exists.',
+    )
   })
 })

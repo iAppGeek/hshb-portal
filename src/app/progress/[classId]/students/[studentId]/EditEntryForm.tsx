@@ -10,6 +10,7 @@ import {
 import type { FeedEntry } from '@/db'
 import type { ActionResult } from '@/lib/action'
 import {
+  type EditableEntity,
   NOTE_KIND_LABELS,
   NOTE_KINDS,
   POINT_NOTE_MAX,
@@ -21,10 +22,13 @@ import {
   updateGradeAction,
   updateNoteAction,
   updatePointAction,
+  updateTargetAction,
 } from '../../../actions'
 
+type EditableEntry = FeedEntry & { entity: EditableEntity }
+
 type Props = {
-  entry: FeedEntry
+  entry: EditableEntry
   /** Every category that can take points, plus the entry's own. */
   categories: { id: string; name: string }[]
   /** The id of the entry's current category, for a point. */
@@ -34,7 +38,7 @@ type Props = {
 }
 
 function actionFor(
-  entry: FeedEntry,
+  entry: EditableEntry,
 ): (formData: FormData) => Promise<ActionResult<unknown>> {
   switch (entry.entity) {
     case 'behaviour_point':
@@ -43,16 +47,19 @@ function actionFor(
       return (fd) => updateGradeAction(entry.id, fd)
     case 'student_note':
       return (fd) => updateNoteAction(entry.id, fd)
+    case 'student_target':
+      return (fd) => updateTargetAction(entry.id, fd)
   }
 }
 
-const DATE_FIELD = {
+const DATE_FIELD: Record<EditableEntity, string> = {
   behaviour_point: 'occurred_on',
   skill_grade: 'assessed_on',
   student_note: 'noted_on',
-} as const
+  student_target: 'set_on',
+}
 
-/** Changes one point, grade or note in place. */
+/** Changes one point, grade, note or target in place. */
 export default function EditEntryForm({
   entry,
   categories,
@@ -69,7 +76,7 @@ export default function EditEntryForm({
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
       <TextField
-        label="Date"
+        label={entry.entity === 'student_target' ? 'Set on' : 'Date'}
         name={dateName}
         type="date"
         required
@@ -142,6 +149,17 @@ export default function EditEntryForm({
             error={fieldError('body')}
           />
         </>
+      )}
+      {entry.entity === 'student_target' && (
+        <TextAreaField
+          label="Target"
+          name="body"
+          required
+          rows={2}
+          defaultValue={entry.detail}
+          maxLength={PROGRESS_TEXT_MAX}
+          error={fieldError('body')}
+        />
       )}
       <FormActions
         submitLabel="Save"

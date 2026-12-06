@@ -1277,6 +1277,204 @@ export const studentNotes = pgTable(
   ],
 ).enableRLS()
 
+const mark = () => numeric({ precision: 6, scale: 2, mode: 'number' })
+
+export const studentTargets = pgTable(
+  'student_targets',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    studentId: uuid().notNull(),
+    classId: uuid().notNull(),
+    setOn: date().notNull(),
+    body: text().notNull(),
+    status: text()
+      .$type<'open' | 'achieved' | 'dropped'>()
+      .default('open')
+      .notNull(),
+    closedOn: date(),
+    ...tracking(),
+  },
+  (t) => [
+    index('student_targets_student_id_set_on_idx').using(
+      'btree',
+      t.studentId,
+      t.setOn,
+    ),
+    index('student_targets_class_id_idx').using('btree', t.classId),
+    foreignKey({
+      name: 'student_targets_student_id_fkey',
+      columns: [t.studentId],
+      foreignColumns: [students.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'student_targets_class_id_fkey',
+      columns: [t.classId],
+      foreignColumns: [classes.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('student_targets', t),
+    check(
+      'student_targets_status_check',
+      sql`${t.status} = ANY (ARRAY['open'::text, 'achieved'::text, 'dropped'::text])`,
+    ),
+    check(
+      'student_targets_closed_on_check',
+      sql`(${t.status} = 'open') = (${t.closedOn} IS NULL) AND (${t.closedOn} IS NULL OR ${t.closedOn} >= ${t.setOn})`,
+    ),
+  ],
+).enableRLS()
+
+export const homework = pgTable(
+  'homework',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    classId: uuid().notNull(),
+    setOn: date().notNull(),
+    dueOn: date().notNull(),
+    title: text().notNull(),
+    description: text(),
+    ...tracking(),
+  },
+  (t) => [
+    index('homework_class_id_due_on_idx').using('btree', t.classId, t.dueOn),
+    foreignKey({
+      name: 'homework_class_id_fkey',
+      columns: [t.classId],
+      foreignColumns: [classes.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('homework', t),
+    check('homework_dates_check', sql`${t.dueOn} >= ${t.setOn}`),
+  ],
+).enableRLS()
+
+export const homeworkRecords = pgTable(
+  'homework_records',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    homeworkId: uuid().notNull(),
+    studentId: uuid().notNull(),
+    status: text()
+      .$type<'completed' | 'late' | 'not_completed' | 'not_assigned'>()
+      .notNull(),
+    note: text(),
+    ...tracking(),
+  },
+  (t) => [
+    unique('homework_records_homework_id_student_id_key').on(
+      t.homeworkId,
+      t.studentId,
+    ),
+    index('homework_records_student_id_idx').using('btree', t.studentId),
+    foreignKey({
+      name: 'homework_records_homework_id_fkey',
+      columns: [t.homeworkId],
+      foreignColumns: [homework.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'homework_records_student_id_fkey',
+      columns: [t.studentId],
+      foreignColumns: [students.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('homework_records', t),
+    check(
+      'homework_records_status_check',
+      sql`${t.status} = ANY (ARRAY['completed'::text, 'late'::text, 'not_completed'::text, 'not_assigned'::text])`,
+    ),
+  ],
+).enableRLS()
+
+export const assessments = pgTable(
+  'assessments',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    classId: uuid().notNull(),
+    heldOn: date().notNull(),
+    title: text().notNull(),
+    kind: text()
+      .$type<'class_test' | 'end_of_term' | 'mock' | 'external'>()
+      .notNull(),
+    maxMark: mark().notNull(),
+    ...tracking(),
+  },
+  (t) => [
+    index('assessments_class_id_held_on_idx').using(
+      'btree',
+      t.classId,
+      t.heldOn,
+    ),
+    foreignKey({
+      name: 'assessments_class_id_fkey',
+      columns: [t.classId],
+      foreignColumns: [classes.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('assessments', t),
+    check('assessments_max_mark_check', sql`${t.maxMark} > 0`),
+    check(
+      'assessments_kind_check',
+      sql`${t.kind} = ANY (ARRAY['class_test'::text, 'end_of_term'::text, 'mock'::text, 'external'::text])`,
+    ),
+  ],
+).enableRLS()
+
+export const assessmentResults = pgTable(
+  'assessment_results',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    assessmentId: uuid().notNull(),
+    studentId: uuid().notNull(),
+    mark: mark(),
+    absent: boolean().default(false).notNull(),
+    comment: text(),
+    ...tracking(),
+  },
+  (t) => [
+    unique('assessment_results_assessment_id_student_id_key').on(
+      t.assessmentId,
+      t.studentId,
+    ),
+    index('assessment_results_student_id_idx').using('btree', t.studentId),
+    foreignKey({
+      name: 'assessment_results_assessment_id_fkey',
+      columns: [t.assessmentId],
+      foreignColumns: [assessments.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'assessment_results_student_id_fkey',
+      columns: [t.studentId],
+      foreignColumns: [students.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('assessment_results', t),
+    check(
+      'assessment_results_mark_check',
+      sql`${t.absent} = (${t.mark} IS NULL) AND (${t.mark} IS NULL OR ${t.mark} >= 0)`,
+    ),
+  ],
+).enableRLS()
+
+export const reviewPeriods = pgTable(
+  'review_periods',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    academicYearId: uuid().notNull(),
+    name: text().notNull(),
+    startDate: date().notNull(),
+    endDate: date().notNull(),
+    ...tracking(),
+  },
+  (t) => [
+    unique('review_periods_academic_year_id_name_key').on(
+      t.academicYearId,
+      t.name,
+    ),
+    foreignKey({
+      name: 'review_periods_academic_year_id_fkey',
+      columns: [t.academicYearId],
+      foreignColumns: [academicYears.id],
+    }).onDelete('cascade'),
+    ...trackingForeignKeys('review_periods', t),
+    check('review_periods_dates_check', sql`${t.endDate} >= ${t.startDate}`),
+  ],
+).enableRLS()
+
 // ─── Relations ──────────────────────────────────────────────────────────────
 
 export const academicYearsRelations = relations(academicYears, ({ many }) => ({
@@ -1659,3 +1857,9 @@ export type ProgressSkill = typeof progressSkills.$inferSelect
 export type BehaviourPoint = typeof behaviourPoints.$inferSelect
 export type SkillGrade = typeof skillGrades.$inferSelect
 export type StudentNote = typeof studentNotes.$inferSelect
+export type StudentTarget = typeof studentTargets.$inferSelect
+export type Homework = typeof homework.$inferSelect
+export type HomeworkRecord = typeof homeworkRecords.$inferSelect
+export type Assessment = typeof assessments.$inferSelect
+export type AssessmentResult = typeof assessmentResults.$inferSelect
+export type ReviewPeriod = typeof reviewPeriods.$inferSelect

@@ -294,3 +294,56 @@ export type {
   EntryMeta,
   HistoryEntry,
 } from './progress-feed'
+export {
+  getReviewPeriods,
+  createReviewPeriod,
+  updateReviewPeriod,
+  deleteReviewPeriod,
+} from './progress-settings'
+export type { ReviewPeriodRow } from './progress-settings'
+export {
+  addTarget,
+  getTargetById,
+  updateTarget,
+  setTargetStatus,
+  deleteTarget,
+  getOpenTargets,
+} from './student-targets'
+export type { TargetRow } from './student-targets'
+export {
+  setHomework,
+  getHomeworkById,
+  updateHomework,
+  deleteHomework,
+  getHomeworkForClass,
+  getHomeworkDue,
+  getHomeworkSheet,
+  saveHomeworkMarks,
+} from './homework'
+export type {
+  HomeworkRow,
+  HomeworkRecordRow,
+  HomeworkSummary,
+  HomeworkSheet,
+  HomeworkMark,
+  SheetChanges,
+  SheetStudent,
+} from './homework'
+export {
+  createAssessment,
+  getAssessmentById,
+  updateAssessment,
+  deleteAssessment,
+  getAssessmentsForClass,
+  getAssessmentSheet,
+  saveAssessmentResults,
+} from './assessments'
+export type {
+  AssessmentRow,
+  ResultRow,
+  AssessmentSummary,
+  AssessmentSheet,
+  ResultInput,
+} from './assessments'
+export { getClassProgressSummary } from './progress-summary'
+export type { ClassSummaryRow, SummaryGrade } from './progress-summary'

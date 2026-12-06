@@ -8,16 +8,20 @@ import type { BehaviourKind, SkillKind } from '@/lib/progress'
 import { toCamel, toSnake, type Snake } from './casing'
 import { db, type Tx } from './client'
 import {
+  academicYears,
   behaviourCategories,
+  reviewPeriods,
   behaviourPoints,
   progressSkills,
   skillGrades,
   type BehaviourCategory,
   type ProgressSkill,
+  type ReviewPeriod,
 } from './schema'
 
 export type BehaviourCategoryRow = Snake<BehaviourCategory>
 export type ProgressSkillRow = Snake<ProgressSkill>
+export type ReviewPeriodRow = Snake<ReviewPeriod>
 
 /** A settings row before and after a change, for the audit entry. */
 export type Change<T> = { before: T; after: T }
@@ -37,7 +41,10 @@ function assertNotArchived(
 }
 
 /** The unique name index has a message of its own. */
-function rethrowDuplicateName(noun: string, name: string) {
+function rethrowDuplicateName(
+  noun: string,
+  name: string,
+): (err: unknown) => never {
   return (err: unknown): never => {
     if (asDbError(err)?.code === '23505')
       throw new DbError(`A ${noun} called “${name}” already exists.`)
@@ -247,6 +254,95 @@ export async function deleteProgressSkill(
       )
     }
     await tx.delete(progressSkills).where(eq(progressSkills.id, id))
+    return before
+  })
+}
+
+// ─── Review periods ─────────────────────────────────────────────────────────
+
+type PeriodInput = { name: string; start_date: string; end_date: string }
+
+/** A year's review periods, in date order. */
+export async function getReviewPeriods(
+  academicYearId: string,
+): Promise<ReviewPeriodRow[]> {
+  const rows = await db
+    .select()
+    .from(reviewPeriods)
+    .where(eq(reviewPeriods.academicYearId, academicYearId))
+    .orderBy(asc(reviewPeriods.startDate), asc(reviewPeriods.name))
+  return toSnake(rows)
+}
+
+/** A period runs forwards and sits inside its academic year. */
+async function assertPeriodDates(
+  tx: Tx,
+  academicYearId: string,
+  data: PeriodInput,
+): Promise<void> {
+  if (data.end_date < data.start_date)
+    throw new DbError('The end date can’t be before the start date.')
+  const [year] = await tx
+    .select({
+      code: academicYears.code,
+      start: academicYears.startDate,
+      end: academicYears.endDate,
+    })
+    .from(academicYears)
+    .where(eq(academicYears.id, academicYearId))
+  if (!year) throw new DbError('That academic year no longer exists.')
+  if (data.start_date < year.start || data.end_date > year.end)
+    throw new DbError(`A review period must fall within ${year.code}.`)
+}
+
+async function findPeriod(tx: Tx, id: string): Promise<ReviewPeriodRow> {
+  const [row] = await tx
+    .select()
+    .from(reviewPeriods)
+    .where(eq(reviewPeriods.id, id))
+    .for('update')
+  if (!row) throw new DbError('That review period no longer exists.')
+  return toSnake(row)
+}
+
+export async function createReviewPeriod(
+  data: PeriodInput & { academic_year_id: string; created_by: string },
+): Promise<ReviewPeriodRow> {
+  return db
+    .transaction(async (tx) => {
+      await assertPeriodDates(tx, data.academic_year_id, data)
+      const [row] = await tx
+        .insert(reviewPeriods)
+        .values(toCamel(data))
+        .returning()
+      return toSnake(row!)
+    })
+    .catch(rethrowDuplicateName('review period', data.name))
+}
+
+export async function updateReviewPeriod(
+  id: string,
+  data: PeriodInput & { updated_by: string },
+): Promise<Change<ReviewPeriodRow>> {
+  return db
+    .transaction(async (tx) => {
+      const before = await findPeriod(tx, id)
+      await assertPeriodDates(tx, before.academic_year_id, data)
+      const [after] = await tx
+        .update(reviewPeriods)
+        .set(toCamel(data))
+        .where(eq(reviewPeriods.id, id))
+        .returning()
+      return { before, after: toSnake(after!) }
+    })
+    .catch(rethrowDuplicateName('review period', data.name))
+}
+
+/** Periods are only date shortcuts, so deleting one loses no entries. */
+export async function deleteReviewPeriod(id: string): Promise<ReviewPeriodRow> {
+  return db.transaction(async (tx) => {
+    const before = await findPeriod(tx, id)
+    await tx.delete(reviewPeriods).where(eq(reviewPeriods.id, id))
     return before
   })
 }

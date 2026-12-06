@@ -7,21 +7,33 @@ import type { EntryEntity, GradingScale } from '@/lib/progress'
 
 import { db } from './client'
 import {
+  assessmentResults,
+  assessments,
   auditLog,
   behaviourCategories,
   behaviourPoints,
   classes,
+  homework,
+  homeworkRecords,
   progressSkills,
   skillGrades,
   staff,
   studentNotes,
   students,
+  studentTargets,
 } from './schema'
 
 /**
- * One progress entry in the feed, whatever its table: `title` is the
- * category, skill or note kind; `value` the point (±1) or grade; `detail` the
- * point's note, the grade's comment or the note's text.
+ * One progress entry in the feed, whatever its table:
+ *
+ * | entity            | date     | title         | ref_id        | value | max   | status            | detail  |
+ * | ----------------- | -------- | ------------- | ------------- | ----- | ----- | ----------------- | ------- |
+ * | behaviour_point   | occurred | category      | category      | ±1    |       |                   | note    |
+ * | skill_grade       | assessed | skill         | skill         | grade |       |                   | comment |
+ * | student_note      | noted    | note kind     |               |       |       |                   | body    |
+ * | student_target    | set      | 'target'      |               |       |       | open/achieved/... | body    |
+ * | homework_record   | due      | homework      | homework      |       |       | completed/...     | note    |
+ * | assessment_result | held     | test          | test          | mark  | max   | 'absent' or null  | comment |
  */
 export type FeedEntry = {
   entity: EntryEntity
@@ -34,10 +46,13 @@ export type FeedEntry = {
   /** The day it happened (the lesson date). */
   date: string
   title: string
-  /** The category (point) or skill (grade) id; null for a note. */
+  /** The category, skill, homework or test id; null for a note or target. */
   ref_id: string | null
   value: number | null
+  /** A test's maximum mark. */
+  max_value: number | null
   scale: GradingScale | null
+  status: string | null
   detail: string | null
   created_by: string
   created_by_name: string
@@ -61,7 +76,8 @@ export type FeedFilter = {
 }
 
 /**
- * Every point, grade and note matching the filter, newest lesson date first
+ * Every point, grade, note, target, homework mark and test mark matching the
+ * filter, newest lesson date first
  * (then newest entered), with who added and last changed each. Paged with
  * `limit`/`offset`; ask for one more than a page to know if there is another.
  */
@@ -83,10 +99,12 @@ export async function getProgressFeed(
       refId: sql<string | null>`${behaviourPoints.categoryId}::text`.as(
         'entry_ref_id',
       ),
-      value: sql<number | null>`${behaviourPoints.value}::int`.as(
+      value: sql<number | null>`${behaviourPoints.value}::float8`.as(
         'entry_value',
       ),
+      maxValue: sql<number | null>`null::float8`.as('entry_max'),
       scale: sql<GradingScale | null>`null::text`.as('entry_scale'),
+      status: sql<string | null>`null::text`.as('entry_status'),
       detail: sql<string | null>`${behaviourPoints.note}`.as('entry_detail'),
       createdBy: behaviourPoints.createdBy,
       createdAt: behaviourPoints.createdAt,
@@ -109,8 +127,10 @@ export async function getProgressFeed(
       refId: sql<string | null>`${skillGrades.skillId}::text`.as(
         'entry_ref_id',
       ),
-      value: sql<number | null>`${skillGrades.grade}::int`.as('entry_value'),
+      value: sql<number | null>`${skillGrades.grade}::float8`.as('entry_value'),
+      maxValue: sql<number | null>`null::float8`.as('entry_max'),
       scale: sql<GradingScale | null>`${skillGrades.scale}`.as('entry_scale'),
+      status: sql<string | null>`null::text`.as('entry_status'),
       detail: sql<string | null>`${skillGrades.comment}`.as('entry_detail'),
       createdBy: skillGrades.createdBy,
       createdAt: skillGrades.createdAt,
@@ -128,8 +148,10 @@ export async function getProgressFeed(
       date: sql<string>`${studentNotes.notedOn}::text`.as('entry_date'),
       title: sql<string>`${studentNotes.kind}`.as('entry_title'),
       refId: sql<string | null>`null::text`.as('entry_ref_id'),
-      value: sql<number | null>`null::int`.as('entry_value'),
+      value: sql<number | null>`null::float8`.as('entry_value'),
+      maxValue: sql<number | null>`null::float8`.as('entry_max'),
       scale: sql<GradingScale | null>`null::text`.as('entry_scale'),
+      status: sql<string | null>`null::text`.as('entry_status'),
       detail: sql<string | null>`${studentNotes.body}`.as('entry_detail'),
       createdBy: studentNotes.createdBy,
       createdAt: studentNotes.createdAt,
@@ -137,7 +159,86 @@ export async function getProgressFeed(
       updatedAt: studentNotes.updatedAt,
     })
     .from(studentNotes)
-  const entries = unionAll(points, grades, notes).as('entries')
+  const targets = db
+    .select({
+      entity: sql<EntryEntity>`'student_target'`.as('entry_entity'),
+      id: studentTargets.id,
+      studentId: studentTargets.studentId,
+      classId: studentTargets.classId,
+      date: sql<string>`${studentTargets.setOn}::text`.as('entry_date'),
+      title: sql<string>`'target'`.as('entry_title'),
+      refId: sql<string | null>`null::text`.as('entry_ref_id'),
+      value: sql<number | null>`null::float8`.as('entry_value'),
+      maxValue: sql<number | null>`null::float8`.as('entry_max'),
+      scale: sql<GradingScale | null>`null::text`.as('entry_scale'),
+      status: sql<string | null>`${studentTargets.status}`.as('entry_status'),
+      detail: sql<string | null>`${studentTargets.body}`.as('entry_detail'),
+      createdBy: studentTargets.createdBy,
+      createdAt: studentTargets.createdAt,
+      updatedBy: studentTargets.updatedBy,
+      updatedAt: studentTargets.updatedAt,
+    })
+    .from(studentTargets)
+  const homeworkMarks = db
+    .select({
+      entity: sql<EntryEntity>`'homework_record'`.as('entry_entity'),
+      id: homeworkRecords.id,
+      studentId: homeworkRecords.studentId,
+      classId: homework.classId,
+      date: sql<string>`${homework.dueOn}::text`.as('entry_date'),
+      title: sql<string>`${homework.title}`.as('entry_title'),
+      refId: sql<string | null>`${homework.id}::text`.as('entry_ref_id'),
+      value: sql<number | null>`null::float8`.as('entry_value'),
+      maxValue: sql<number | null>`null::float8`.as('entry_max'),
+      scale: sql<GradingScale | null>`null::text`.as('entry_scale'),
+      status: sql<string | null>`${homeworkRecords.status}`.as('entry_status'),
+      detail: sql<string | null>`${homeworkRecords.note}`.as('entry_detail'),
+      createdBy: homeworkRecords.createdBy,
+      createdAt: homeworkRecords.createdAt,
+      updatedBy: homeworkRecords.updatedBy,
+      updatedAt: homeworkRecords.updatedAt,
+    })
+    .from(homeworkRecords)
+    .innerJoin(homework, eq(homework.id, homeworkRecords.homeworkId))
+  const testMarks = db
+    .select({
+      entity: sql<EntryEntity>`'assessment_result'`.as('entry_entity'),
+      id: assessmentResults.id,
+      studentId: assessmentResults.studentId,
+      classId: assessments.classId,
+      date: sql<string>`${assessments.heldOn}::text`.as('entry_date'),
+      title: sql<string>`${assessments.title}`.as('entry_title'),
+      refId: sql<string | null>`${assessments.id}::text`.as('entry_ref_id'),
+      value: sql<number | null>`${assessmentResults.mark}::float8`.as(
+        'entry_value',
+      ),
+      maxValue: sql<number | null>`${assessments.maxMark}::float8`.as(
+        'entry_max',
+      ),
+      scale: sql<GradingScale | null>`null::text`.as('entry_scale'),
+      status: sql<
+        string | null
+      >`case when ${assessmentResults.absent} then 'absent' end`.as(
+        'entry_status',
+      ),
+      detail: sql<string | null>`${assessmentResults.comment}`.as(
+        'entry_detail',
+      ),
+      createdBy: assessmentResults.createdBy,
+      createdAt: assessmentResults.createdAt,
+      updatedBy: assessmentResults.updatedBy,
+      updatedAt: assessmentResults.updatedAt,
+    })
+    .from(assessmentResults)
+    .innerJoin(assessments, eq(assessments.id, assessmentResults.assessmentId))
+  const entries = unionAll(
+    points,
+    grades,
+    notes,
+    targets,
+    homeworkMarks,
+    testMarks,
+  ).as('entries')
   const creator = alias(staff, 'creator')
   const updater = alias(staff, 'updater')
 
@@ -163,7 +264,9 @@ export async function getProgressFeed(
       title: entries.title,
       ref_id: entries.refId,
       value: entries.value,
+      max_value: entries.maxValue,
       scale: entries.scale,
+      status: entries.status,
       detail: entries.detail,
       created_by: entries.createdBy,
       created_by_name: sql<string>`${creator.firstName} || ' ' || ${creator.lastName}`,
@@ -200,25 +303,88 @@ export async function getEntryMeta(
   entity: EntryEntity,
   id: string,
 ): Promise<EntryMeta | null> {
-  const table = {
-    behaviour_point: {
-      t: behaviourPoints,
-      date: behaviourPoints.occurredOn,
-    },
-    skill_grade: { t: skillGrades, date: skillGrades.assessedOn },
-    student_note: { t: studentNotes, date: studentNotes.notedOn },
-  }[entity]
-  const [row] = await db
-    .select({
-      id: table.t.id,
-      student_id: table.t.studentId,
-      class_id: table.t.classId,
-      date: table.date,
-      created_by: table.t.createdBy,
-      created_at: table.t.createdAt,
-    })
-    .from(table.t)
-    .where(eq(table.t.id, id))
+  const rows = await (() => {
+    switch (entity) {
+      case 'behaviour_point':
+        return db
+          .select({
+            id: behaviourPoints.id,
+            student_id: behaviourPoints.studentId,
+            class_id: behaviourPoints.classId,
+            date: behaviourPoints.occurredOn,
+            created_by: behaviourPoints.createdBy,
+            created_at: behaviourPoints.createdAt,
+          })
+          .from(behaviourPoints)
+          .where(eq(behaviourPoints.id, id))
+      case 'skill_grade':
+        return db
+          .select({
+            id: skillGrades.id,
+            student_id: skillGrades.studentId,
+            class_id: skillGrades.classId,
+            date: skillGrades.assessedOn,
+            created_by: skillGrades.createdBy,
+            created_at: skillGrades.createdAt,
+          })
+          .from(skillGrades)
+          .where(eq(skillGrades.id, id))
+      case 'student_note':
+        return db
+          .select({
+            id: studentNotes.id,
+            student_id: studentNotes.studentId,
+            class_id: studentNotes.classId,
+            date: studentNotes.notedOn,
+            created_by: studentNotes.createdBy,
+            created_at: studentNotes.createdAt,
+          })
+          .from(studentNotes)
+          .where(eq(studentNotes.id, id))
+      case 'student_target':
+        return db
+          .select({
+            id: studentTargets.id,
+            student_id: studentTargets.studentId,
+            class_id: studentTargets.classId,
+            date: studentTargets.setOn,
+            created_by: studentTargets.createdBy,
+            created_at: studentTargets.createdAt,
+          })
+          .from(studentTargets)
+          .where(eq(studentTargets.id, id))
+      case 'homework_record':
+        return db
+          .select({
+            id: homeworkRecords.id,
+            student_id: homeworkRecords.studentId,
+            class_id: homework.classId,
+            date: homework.dueOn,
+            created_by: homeworkRecords.createdBy,
+            created_at: homeworkRecords.createdAt,
+          })
+          .from(homeworkRecords)
+          .innerJoin(homework, eq(homework.id, homeworkRecords.homeworkId))
+          .where(eq(homeworkRecords.id, id))
+      case 'assessment_result':
+        return db
+          .select({
+            id: assessmentResults.id,
+            student_id: assessmentResults.studentId,
+            class_id: assessments.classId,
+            date: assessments.heldOn,
+            created_by: assessmentResults.createdBy,
+            created_at: assessmentResults.createdAt,
+          })
+          .from(assessmentResults)
+          .innerJoin(
+            assessments,
+            eq(assessments.id, assessmentResults.assessmentId),
+          )
+          .where(eq(assessmentResults.id, id))
+    }
+  })()
+  const [row] = rows
   return row ? { entity, ...row } : null
 }
 

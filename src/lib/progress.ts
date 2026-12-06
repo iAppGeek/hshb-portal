@@ -40,6 +40,58 @@ export function pointValue(kind: BehaviourKind): 1 | -1 {
   return kind === 'positive' ? 1 : -1
 }
 
+// ─── Homework, tests and targets ────────────────────────────────────────────
+
+export const HOMEWORK_STATUSES = [
+  'completed',
+  'late',
+  'not_completed',
+  'not_assigned',
+] as const
+export type HomeworkStatus = (typeof HOMEWORK_STATUSES)[number]
+
+export const HOMEWORK_STATUS_LABELS: Record<HomeworkStatus, string> = {
+  completed: 'Completed',
+  late: 'Late',
+  not_completed: 'Not completed',
+  not_assigned: 'Not assigned',
+}
+
+/** Late counts as done; Not assigned is left out of the rate altogether. */
+export function homeworkDone(status: HomeworkStatus): boolean | null {
+  if (status === 'not_assigned') return null
+  return status === 'completed' || status === 'late'
+}
+
+export const ASSESSMENT_KINDS = [
+  'class_test',
+  'end_of_term',
+  'mock',
+  'external',
+] as const
+export type AssessmentKind = (typeof ASSESSMENT_KINDS)[number]
+
+export const ASSESSMENT_KIND_LABELS: Record<AssessmentKind, string> = {
+  class_test: 'Class test',
+  end_of_term: 'End of term',
+  mock: 'Mock',
+  external: 'External',
+}
+
+export const TARGET_STATUSES = ['open', 'achieved', 'dropped'] as const
+export type TargetStatus = (typeof TARGET_STATUSES)[number]
+
+export const TARGET_STATUS_LABELS: Record<TargetStatus, string> = {
+  open: 'Open',
+  achieved: 'Achieved',
+  dropped: 'Dropped',
+}
+
+/** A mark as a percentage of the maximum, to the nearest whole number. */
+export function percent(mark: number, max: number): number {
+  return Math.round((mark / max) * 100)
+}
+
 // ─── Grading scales ─────────────────────────────────────────────────────────
 
 export const GRADING_SCALES = ['expectations', 'gcse', 'a_level'] as const
@@ -154,9 +206,15 @@ export function undoMsLeft(createdAt: string, now: Date): number {
 export const PROGRESS_ENTITIES = {
   behaviourCategory: 'behaviour_category',
   progressSkill: 'progress_skill',
+  reviewPeriod: 'review_period',
   behaviourPoint: 'behaviour_point',
   skillGrade: 'skill_grade',
   studentNote: 'student_note',
+  studentTarget: 'student_target',
+  homework: 'homework',
+  homeworkRecord: 'homework_record',
+  assessment: 'assessment',
+  assessmentResult: 'assessment_result',
 } as const
 export type ProgressEntity =
   (typeof PROGRESS_ENTITIES)[keyof typeof PROGRESS_ENTITIES]
@@ -166,13 +224,35 @@ export const ENTRY_ENTITIES = [
   PROGRESS_ENTITIES.behaviourPoint,
   PROGRESS_ENTITIES.skillGrade,
   PROGRESS_ENTITIES.studentNote,
+  PROGRESS_ENTITIES.studentTarget,
+  PROGRESS_ENTITIES.homeworkRecord,
+  PROGRESS_ENTITIES.assessmentResult,
 ] as const
 export type EntryEntity = (typeof ENTRY_ENTITIES)[number]
 
 export const ENTRY_LABELS: Record<EntryEntity, string> = {
-  behaviour_point: 'Point',
-  skill_grade: 'Grade',
-  student_note: 'Note',
+  behaviour_point: 'Points',
+  skill_grade: 'Grades',
+  student_note: 'Notes',
+  student_target: 'Targets',
+  homework_record: 'Homework',
+  assessment_result: 'Test marks',
+}
+
+/**
+ * Entries changed one at a time from their own form. Homework marks and test
+ * marks are changed on their class's marking sheet instead.
+ */
+export const EDITABLE_ENTITIES = [
+  PROGRESS_ENTITIES.behaviourPoint,
+  PROGRESS_ENTITIES.skillGrade,
+  PROGRESS_ENTITIES.studentNote,
+  PROGRESS_ENTITIES.studentTarget,
+] as const
+export type EditableEntity = (typeof EDITABLE_ENTITIES)[number]
+
+export function isEditableEntity(entity: string): entity is EditableEntity {
+  return (EDITABLE_ENTITIES as readonly string[]).includes(entity)
 }
 
 /** A row's own bookkeeping, left out of an update's audit diff. */

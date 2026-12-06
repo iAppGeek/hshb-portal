@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 
 import type { FeedEntry, HistoryEntry } from '@/db'
 import { formatCalendarDate, formatDateTimeInSchoolTz } from '@/lib/datetime'
+import { isEditableEntity } from '@/lib/progress'
 import { canUndoEntry, type ProgressActor } from '@/lib/progressAccess'
 import { historyLines, historyVerb } from '@/lib/progressHistory'
 
@@ -148,7 +149,10 @@ export default function Timeline({
       )}
       <ul className="divide-y divide-gray-100">
         {entries.map((e) => {
-          const undoable = canUndoEntry(actor, e, now)
+          const editable = isEditableEntity(e.entity)
+            ? { ...e, entity: e.entity }
+            : null
+          const undoable = editable !== null && canUndoEntry(actor, e, now)
           return (
             <li key={`${e.entity}-${e.id}`} className="px-6 py-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -194,7 +198,7 @@ export default function Timeline({
                       }
                     />
                   )}
-                  {e.can_edit && dateRange && (
+                  {e.can_edit && editable && dateRange && (
                     <button
                       type="button"
                       onClick={() => setEditing(editing === e.id ? null : e.id)}
@@ -203,7 +207,7 @@ export default function Timeline({
                       Edit
                     </button>
                   )}
-                  {e.can_edit && (
+                  {e.can_edit && editable && (
                     <button
                       type="button"
                       disabled={isPending}
@@ -218,9 +222,9 @@ export default function Timeline({
                   )}
                 </div>
               </div>
-              {editing === e.id && dateRange && (
+              {editing === e.id && dateRange && editable && (
                 <EditEntryForm
-                  entry={e}
+                  entry={editable}
                   categories={categories}
                   categoryId={e.ref_id}
                   dateRange={dateRange}

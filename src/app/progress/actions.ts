@@ -5,7 +5,13 @@ import { z } from 'zod'
 import type { Actor } from '@/auth/require'
 import {
   addNote,
+  addTarget,
   awardPoints,
+  deleteTarget,
+  getTargetById,
+  setTargetStatus,
+  updateTarget,
+  type TargetRow,
   deleteGrade,
   deleteNote,
   deletePoint,
@@ -29,7 +35,13 @@ import {
 import { ActionError, runAction, type ActionResult } from '@/lib/action'
 import { todayInSchoolTz } from '@/lib/datetime'
 import { canRecordProgress, canViewProgress } from '@/lib/permissions'
-import { ENTRY_ENTITIES, type EntryEntity } from '@/lib/progress'
+import {
+  ENTRY_ENTITIES,
+  isEditableEntity,
+  type TargetStatus,
+  type EditableEntity,
+  type EntryEntity,
+} from '@/lib/progress'
 import {
   canEditEntry,
   canRecordForClass,
@@ -39,7 +51,10 @@ import {
 import { createdRow, deletedRow, updatedRow } from '@/lib/progressAudit'
 import {
   addNoteSchema,
+  addTargetSchema,
   awardPointsSchema,
+  targetStatus,
+  updateTargetSchema,
   recordGradeSchema,
   updateGradeSchema,
   updateNoteSchema,
@@ -70,6 +85,13 @@ function assertEntity(entity: string): asserts entity is EntryEntity {
     throw new ActionError('Unknown kind of entry.')
 }
 
+/** Homework and test marks change on their marking sheet, not one by one. */
+function assertEditable(entity: string): asserts entity is EditableEntity {
+  assertEntity(entity)
+  if (!isEditableEntity(entity))
+    throw new ActionError('Change this on its marking sheet.')
+}
+
 /** The entry, if the actor may change it; an ActionError otherwise. */
 async function entryToEdit(
   actor: Actor,
@@ -91,12 +113,13 @@ async function entryToEdit(
 }
 
 const DELETE: Record<
-  EntryEntity,
-  (id: string) => Promise<PointRow | GradeRow | NoteRow>
+  EditableEntity,
+  (id: string) => Promise<PointRow | GradeRow | NoteRow | TargetRow>
 > = {
   behaviour_point: deletePoint,
   skill_grade: deleteGrade,
   student_note: deleteNote,
+  student_target: deleteTarget,
 }
 
 // ─── Adding ─────────────────────────────────────────────────────────────────
@@ -153,6 +176,23 @@ export async function addNoteAction(
     },
     audit: { entries: (row) => [createdRow('student_note', row)] },
     fallbackError: 'Failed to save the note. Please try again.',
+  })
+}
+
+export async function addTargetAction(
+  formData: FormData,
+): Promise<ActionResult<TargetRow>> {
+  return runAction({
+    name: 'progress.targets.add',
+    permission: canRecordProgress,
+    schema: addTargetSchema,
+    formData,
+    run: async (input, { actor }) => {
+      await classToRecordIn(actor, input.class_id)
+      return addTarget({ ...input, created_by: actor.staffId })
+    },
+    audit: { entries: (row) => [createdRow('student_target', row)] },
+    fallbackError: 'Failed to save the target. Please try again.',
   })
 }
 
@@ -227,6 +267,60 @@ export async function updateNoteAction(
   }).then((r) => (r && 'data' in r ? { data: r.data.after } : r))
 }
 
+export async function updateTargetAction(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult<TargetRow>> {
+  return runAction({
+    name: 'progress.targets.update',
+    permission: canRecordProgress,
+    schema: updateTargetSchema,
+    formData,
+    run: async (input, { actor }) => {
+      await entryToEdit(actor, 'student_target', id)
+      return updateTarget(id, { ...input, updated_by: actor.staffId })
+    },
+    audit: {
+      entries: (change) => {
+        const row = updatedRow('student_target', change)
+        return row ? [row] : []
+      },
+    },
+    fallbackError: 'Failed to save the target. Please try again.',
+  }).then((r) => (r && 'data' in r ? { data: r.data.after } : r))
+}
+
+/**
+ * Marks a target achieved or dropped, or opens it again. Targets are checked
+ * at a later review, so anyone who can record in its class may close one,
+ * whoever set it and however long ago.
+ */
+export async function setTargetStatusAction(
+  id: string,
+  status: TargetStatus,
+): Promise<ActionResult<TargetRow>> {
+  return runAction({
+    name: 'progress.targets.status',
+    permission: canRecordProgress,
+    formData: new FormData(),
+    run: async (_input, { actor }) => {
+      const parsed = targetStatus.safeParse(status)
+      if (!parsed.success) throw new ActionError('Unknown target status.')
+      const target = await getTargetById(id)
+      if (!target) throw new ActionError(GONE)
+      await classToRecordIn(actor, target.class_id)
+      return setTargetStatus(id, parsed.data, actor.staffId)
+    },
+    audit: {
+      entries: (change) => {
+        const row = updatedRow('student_target', change)
+        return row ? [row] : []
+      },
+    },
+    fallbackError: 'Failed to update the target. Please try again.',
+  }).then((r) => (r && 'data' in r ? { data: r.data.after } : r))
+}
+
 // ─── Removing ───────────────────────────────────────────────────────────────
 
 export async function deleteEntryAction(
@@ -238,7 +332,7 @@ export async function deleteEntryAction(
     permission: canRecordProgress,
     formData: new FormData(),
     run: async (_input, { actor }) => {
-      assertEntity(entity)
+      assertEditable(entity)
       await entryToEdit(actor, entity, id)
       return { entity, row: await DELETE[entity](id) }
     },
@@ -262,7 +356,7 @@ export async function undoEntriesAction(
     permission: canRecordProgress,
     formData: new FormData(),
     run: async (_input, { actor }) => {
-      assertEntity(entity)
+      assertEditable(entity)
       const parsed = undoIds.safeParse(ids)
       if (!parsed.success) throw new ActionError('Nothing to undo.')
       const now = new Date()

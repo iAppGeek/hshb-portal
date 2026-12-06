@@ -1,14 +1,19 @@
 /**
  * The entries a progress page shows and updates in place: one shape for
- * points, grades and notes, built from the feed on the server or from an
- * action's returned row on the client.
+ * every kind of entry, built from the feed on the server or from an action's
+ * returned row on the client.
  */
-import type { GradingScale } from '@/lib/progress'
 import {
   gradeLabel,
+  HOMEWORK_STATUS_LABELS,
   NOTE_KIND_LABELS,
+  percent,
+  TARGET_STATUS_LABELS,
   type EntryEntity,
+  type GradingScale,
+  type HomeworkStatus,
   type NoteKind,
+  type TargetStatus,
 } from '@/lib/progress'
 
 export type BoardEntry = {
@@ -21,6 +26,10 @@ export type BoardEntry = {
   title: string
   value: number | null
   scale: GradingScale | null
+  /** A target's or homework mark's status, or 'absent' for a test. */
+  status?: string | null
+  /** A test's maximum mark. */
+  max_value?: number | null
   detail: string | null
   created_by: string
   created_at: string
@@ -108,7 +117,10 @@ export function noteEntry(row: {
   }
 }
 
-/** A one-line description: "+1 Kindness", "Reading: 7", "Concern". */
+/**
+ * A one-line description: "+1 Kindness", "Reading: 7", "Concern note",
+ * "Target (open)", "Spelling: Late", "Unit 1: 18/20 (90%)".
+ */
 export function entryHeadline(entry: BoardEntry): string {
   switch (entry.entity) {
     case 'behaviour_point':
@@ -117,5 +129,13 @@ export function entryHeadline(entry: BoardEntry): string {
       return `${entry.title}: ${entry.scale && entry.value !== null ? gradeLabel(entry.scale, entry.value) : '—'}`
     case 'student_note':
       return `${NOTE_KIND_LABELS[entry.title as NoteKind] ?? entry.title} note`
+    case 'student_target':
+      return `Target (${TARGET_STATUS_LABELS[entry.status as TargetStatus]?.toLowerCase() ?? entry.status})`
+    case 'homework_record':
+      return `Homework “${entry.title}”: ${HOMEWORK_STATUS_LABELS[entry.status as HomeworkStatus] ?? entry.status}`
+    case 'assessment_result':
+      if (entry.status === 'absent') return `${entry.title}: absent`
+      if (entry.value === null || !entry.max_value) return entry.title
+      return `${entry.title}: ${entry.value}/${entry.max_value} (${percent(entry.value, entry.max_value)}%)`
   }
 }

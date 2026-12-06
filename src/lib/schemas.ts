@@ -4,9 +4,12 @@ import { addYears, DBS_RENEWAL_YEARS } from './compliance'
 import { REQUIRED_CONSENT_MESSAGE } from './consents'
 import { todayInSchoolTz } from './datetime'
 import {
+  ASSESSMENT_KINDS,
   BEHAVIOUR_KINDS,
   GRADING_SCALES,
+  HOMEWORK_STATUSES,
   NOTE_KINDS,
+  TARGET_STATUSES,
   POINT_NOTE_MAX,
   PROGRESS_TEXT_MAX,
   SKILL_KINDS,
@@ -955,4 +958,84 @@ export const updateNoteSchema = z.object({
   noted_on: isoDate,
   kind: z.enum(NOTE_KINDS),
   body: noteBody,
+})
+
+export const addTargetSchema = z.object({
+  class_id: id,
+  student_id: id,
+  set_on: isoDate,
+  body: noteBody,
+})
+
+export const updateTargetSchema = z.object({
+  set_on: isoDate,
+  body: noteBody,
+})
+
+export const targetStatus = z.enum(TARGET_STATUSES)
+
+const shortTitle = requiredString.max(120, 'Must be 120 characters or fewer')
+
+const homeworkDescription = z
+  .string()
+  .trim()
+  .max(PROGRESS_TEXT_MAX, `Must be ${PROGRESS_TEXT_MAX} characters or fewer`)
+  .transform((v) => v || null)
+  .nullable()
+  .default(null)
+
+export const homeworkSchema = z.object({
+  title: shortTitle,
+  description: homeworkDescription,
+  set_on: isoDate,
+  due_on: isoDate,
+})
+
+export const assessmentSchema = z.object({
+  title: shortTitle,
+  held_on: isoDate,
+  kind: z.enum(ASSESSMENT_KINDS),
+  max_mark: z.coerce
+    .number({ message: 'Enter the maximum mark' })
+    .positive('The maximum mark must be more than 0')
+    .max(9999, 'The maximum mark must be 9999 or less'),
+})
+
+/** One row of the homework marking sheet; an empty status clears the mark. */
+export const homeworkMarksSchema = z
+  .array(
+    z.object({
+      student_id: id,
+      status: z.enum(HOMEWORK_STATUSES).nullable(),
+      note: z
+        .string()
+        .trim()
+        .max(POINT_NOTE_MAX)
+        .nullable()
+        .transform((v) => v || null),
+    }),
+  )
+  .max(500)
+
+/** One row of the test marks sheet; no mark, not absent and no comment clears it. */
+export const assessmentResultsSchema = z
+  .array(
+    z.object({
+      student_id: id,
+      mark: z.number().min(0).max(9999).nullable(),
+      absent: z.boolean(),
+      comment: z
+        .string()
+        .trim()
+        .max(PROGRESS_TEXT_MAX)
+        .nullable()
+        .transform((v) => v || null),
+    }),
+  )
+  .max(500)
+
+export const reviewPeriodSchema = z.object({
+  name: settingName,
+  start_date: isoDate,
+  end_date: isoDate,
 })

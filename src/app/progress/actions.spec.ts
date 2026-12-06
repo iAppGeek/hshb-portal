@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getActor, type Actor } from '@/auth/require'
 import {
   addNote,
+  addTarget,
   awardPoints,
+  getTargetById,
+  setTargetStatus,
   deleteGrade,
   deletePoints,
   getCurrentAcademicYear,
@@ -20,7 +23,9 @@ import {
 
 import {
   addNoteAction,
+  addTargetAction,
   awardPointsAction,
+  setTargetStatusAction,
   deleteEntryAction,
   getEntryHistoryAction,
   recordGradeAction,
@@ -31,6 +36,11 @@ import {
 vi.mock('@/auth/require', () => ({ getActor: vi.fn() }))
 vi.mock('@/db', () => ({
   addNote: vi.fn(),
+  addTarget: vi.fn(),
+  deleteTarget: vi.fn(),
+  getTargetById: vi.fn(),
+  setTargetStatus: vi.fn(),
+  updateTarget: vi.fn(),
   awardPoints: vi.fn(),
   deleteGrade: vi.fn(),
   deleteNote: vi.fn(),
@@ -483,5 +493,84 @@ describe('getEntryHistoryAction', () => {
       await getEntryHistoryAction('behaviour_point', POINT_ID, CLASS_ID),
     ).toEqual({ error: 'You can’t see this entry.' })
     expect(getEntryHistory).not.toHaveBeenCalled()
+  })
+})
+
+describe('targets', () => {
+  const TARGET = {
+    id: 't1',
+    student_id: STUDENT,
+    class_id: CLASS_ID,
+    set_on: '2026-09-05',
+    body: 'Read aloud',
+    status: 'open' as const,
+    closed_on: null,
+    created_by: OTHER,
+    updated_by: null,
+    created_at: '2026-09-05T10:00:00Z',
+    updated_at: '2026-09-05T10:00:00Z',
+  }
+
+  it('adds a target and audits it', async () => {
+    vi.mocked(addTarget).mockResolvedValue(TARGET)
+    const result = await addTargetAction(
+      form({
+        class_id: CLASS_ID,
+        student_id: STUDENT,
+        set_on: '2026-12-05',
+        body: 'Read aloud',
+      }),
+    )
+    expect(result).toEqual({ data: TARGET })
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'student_target', action: 'create' }),
+    )
+  })
+
+  it("lets the class teacher close someone else's target months later", async () => {
+    vi.mocked(getTargetById).mockResolvedValue(TARGET)
+    vi.mocked(setTargetStatus).mockResolvedValue({
+      before: TARGET,
+      after: { ...TARGET, status: 'achieved', closed_on: '2026-12-05' },
+    })
+    expect(await setTargetStatusAction('t1', 'achieved')).toMatchObject({
+      data: { status: 'achieved' },
+    })
+    expect(setTargetStatus).toHaveBeenCalledWith('t1', 'achieved', ME)
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'update',
+        details: expect.objectContaining({
+          changes: {
+            status: { from: 'open', to: 'achieved' },
+            closed_on: { from: null, to: '2026-12-05' },
+          },
+        }),
+      }),
+    )
+  })
+
+  it('refuses a teacher of another class, and an unknown status', async () => {
+    vi.mocked(getTargetById).mockResolvedValue(TARGET)
+    vi.mocked(getProgressClass).mockResolvedValue({
+      ...CLASS,
+      teacher_id: OTHER,
+    })
+    expect(await setTargetStatusAction('t1', 'achieved')).toEqual({
+      error: 'You can’t record progress for this class.',
+    })
+    expect(await setTargetStatusAction('t1', 'finished' as never)).toEqual({
+      error: 'Unknown target status.',
+    })
+    expect(setTargetStatus).not.toHaveBeenCalled()
+  })
+
+  it('sends homework and test marks to their marking sheet', async () => {
+    expect(await deleteEntryAction('homework_record', 'h1')).toEqual({
+      error: 'Change this on its marking sheet.',
+    })
+    expect(await undoEntriesAction('assessment_result', ['h1'])).toEqual({
+      error: 'Change this on its marking sheet.',
+    })
   })
 })
