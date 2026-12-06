@@ -11,8 +11,13 @@ import {
   type ProgressOverviewRow,
 } from '@/db'
 
+import { resolveSchoolFeed } from './schoolFeed'
 import ProgressPage from './page'
 
+vi.mock('./schoolFeed', () => ({ resolveSchoolFeed: vi.fn() }))
+vi.mock('./SchoolActivity', () => ({
+  default: () => <p>School activity</p>,
+}))
 vi.mock('@/auth/require', () => ({ requireRouteAccess: vi.fn() }))
 vi.mock('@/db', () => ({
   getAcademicYears: vi.fn(),
@@ -195,5 +200,22 @@ describe('ProgressPage', () => {
     expect(screen.queryByText('Settings')).toBeNull()
     expect(screen.queryByText('Change log')).toBeNull()
     expect(screen.queryByText('Activity')).toBeNull()
+  })
+
+  it('shows admin and headteacher the school feed for view=activity', async () => {
+    as('admin')
+    vi.mocked(resolveSchoolFeed).mockResolvedValue({
+      year: CURRENT,
+    } as never)
+    render(await ProgressPage(params(undefined, { view: 'activity' })))
+    expect(screen.getByText('School activity')).toBeTruthy()
+    expect(getProgressOverview).not.toHaveBeenCalled()
+  })
+
+  it('ignores view=activity for the secretary', async () => {
+    as('secretary')
+    render(await ProgressPage(params(undefined, { view: 'activity' })))
+    expect(resolveSchoolFeed).not.toHaveBeenCalled()
+    expect(getProgressOverview).toHaveBeenCalled()
   })
 })

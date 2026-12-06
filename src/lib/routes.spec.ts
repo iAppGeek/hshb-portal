@@ -23,6 +23,16 @@ describe('routeForPath', () => {
     expect(canAccessPath('/progress/settings', 'headteacher')).toBe(true)
   })
 
+  it('limits the change log and the CSV export to admin and headteacher', () => {
+    for (const path of ['/progress/changes', '/progress/export']) {
+      expect(routeForPath(path)?.href).toBe(path)
+      expect(canAccessPath(path, 'admin')).toBe(true)
+      expect(canAccessPath(path, 'headteacher')).toBe(true)
+      expect(canAccessPath(path, 'secretary')).toBe(false)
+      expect(canAccessPath(path, 'teacher')).toBe(false)
+    }
+  })
+
   it('returns undefined for an unknown path', () => {
     expect(routeForPath('/unknown')).toBeUndefined()
   })
