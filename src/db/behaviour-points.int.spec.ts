@@ -7,6 +7,7 @@ import { asDbError } from '@/lib/db-error'
 import {
   awardPoints,
   deletePoint,
+  deletePoints,
   getPointById,
   getPointTotalsForDate,
   updatePoint,
@@ -169,5 +170,20 @@ describe('updatePoint and deletePoint', () => {
         updated_by: SEED.staff.admin,
       }),
     ).rejects.toThrow("Choose a date in 2026-27 that isn't in the future.")
+  })
+})
+
+describe('deletePoints', () => {
+  it('deletes all the points or none', async () => {
+    const rows = await awardPoints({ ...AWARD, occurred_on: '2026-11-21' })
+    const ids = rows.map((r) => r.id)
+    await expect(
+      deletePoints([...ids, 'a2000000-0000-0000-0000-0000000000ff']),
+    ).rejects.toThrow('That point no longer exists.')
+    expect(await getPointById(ids[0])).not.toBeNull()
+    expect((await deletePoints(ids)).map((r) => r.id).sort()).toEqual(
+      [...ids].sort(),
+    )
+    expect(await getPointById(ids[0])).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
 import { DbError } from '@/lib/db-error'
 import { pointValue } from '@/lib/progress'
@@ -137,6 +137,23 @@ export async function deletePoint(id: string): Promise<PointRow> {
     const before = await findPoint(tx, id)
     await tx.delete(behaviourPoints).where(eq(behaviourPoints.id, id))
     return before
+  })
+}
+
+/**
+ * Deletes several points in one transaction (a whole-class undo): all of them
+ * or, if any has gone already, none. Returns the rows as they were.
+ */
+export async function deletePoints(ids: string[]): Promise<PointRow[]> {
+  const unique = [...new Set(ids)]
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(behaviourPoints)
+      .where(inArray(behaviourPoints.id, unique))
+      .returning()
+    if (rows.length !== unique.length)
+      throw new DbError('That point no longer exists.')
+    return toSnake(rows)
   })
 }
 

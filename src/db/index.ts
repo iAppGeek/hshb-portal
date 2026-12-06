@@ -271,6 +271,7 @@ export {
   getPointById,
   updatePoint,
   deletePoint,
+  deletePoints,
   getPointTotalsForDate,
 } from './behaviour-points'
 export type { PointRow, PointTotals } from './behaviour-points'
