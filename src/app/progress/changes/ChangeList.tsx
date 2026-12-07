@@ -25,7 +25,7 @@ export default function ChangeList({
   return (
     <ul className="divide-y divide-gray-100">
       {changes.map((c) => {
-        const lines = historyLines(c.action, c.details, names)
+        const lines = historyLines(c.action, c.details, names, null, c.entity)
         return (
           <li key={c.id} className="px-6 py-4">
             <p className="text-sm text-gray-900">

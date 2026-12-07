@@ -94,11 +94,15 @@ function History({
                       `, ${formatDateTimeInSchoolTz(h.created_at)}`}
                   </p>
                   <ul className="ml-3 list-disc">
-                    {historyLines(h.action, h.details, names, entry.scale).map(
-                      (line) => (
-                        <li key={line}>{line}</li>
-                      ),
-                    )}
+                    {historyLines(
+                      h.action,
+                      h.details,
+                      names,
+                      entry.scale,
+                      entry.entity,
+                    ).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
                   </ul>
                 </li>
               ))}

@@ -89,6 +89,176 @@ describe('historyLines for settings', () => {
   })
 })
 
+describe('historyLines for homework and tests', () => {
+  it('names a homework mark’s status and note', () => {
+    expect(
+      historyLines(
+        'create',
+        {
+          student_id: 's',
+          homework_id: 'h',
+          status: 'not_completed',
+          note: 'Away',
+        },
+        {},
+        null,
+        'homework_record',
+      ),
+    ).toEqual(['Status: Not completed', 'Note: Away'])
+    expect(
+      historyLines(
+        'update',
+        { changes: { status: { from: 'late', to: 'completed' } } },
+        {},
+        null,
+        'homework_record',
+      ),
+    ).toEqual(['Status: Late → Completed'])
+  })
+
+  it('describes homework itself', () => {
+    expect(
+      historyLines(
+        'create',
+        {
+          class_id: 'c',
+          title: 'Spelling',
+          description: null,
+          set_on: '2026-12-05',
+          due_on: '2026-12-12',
+        },
+        {},
+        null,
+        'homework',
+      ),
+    ).toEqual([
+      'Title: Spelling',
+      'Description: —',
+      'Set on: 5 Dec 2026',
+      'Due on: 12 Dec 2026',
+    ])
+  })
+
+  it('describes a test and its marks', () => {
+    expect(
+      historyLines(
+        'create',
+        {
+          title: 'Unit 1',
+          held_on: '2026-12-05',
+          kind: 'end_of_term',
+          max_mark: '40',
+        },
+        {},
+        null,
+        'assessment',
+      ),
+    ).toEqual([
+      'Title: Unit 1',
+      'Date: 5 Dec 2026',
+      'Type: End of term',
+      'Out of: 40',
+    ])
+    expect(
+      historyLines(
+        'update',
+        {
+          changes: {
+            mark: { from: '18', to: '20' },
+            absent: { from: true, to: false },
+          },
+        },
+        {},
+        null,
+        'assessment_result',
+      ),
+    ).toEqual(['Mark: 18 → 20', 'Absent: Yes → No'])
+  })
+})
+
+describe('historyLines for targets and settings', () => {
+  it('labels a target’s body and status', () => {
+    expect(
+      historyLines(
+        'create',
+        {
+          set_on: '2026-12-05',
+          body: 'Speak up',
+          status: 'open',
+          closed_on: null,
+        },
+        {},
+        null,
+        'student_target',
+      ),
+    ).toEqual([
+      'Set on: 5 Dec 2026',
+      'Target: Speak up',
+      'Status: Open',
+      'Closed on: —',
+    ])
+    expect(
+      historyLines(
+        'update',
+        {
+          changes: {
+            status: { from: 'open', to: 'achieved' },
+            closed_on: { from: null, to: '2026-12-06' },
+          },
+        },
+        {},
+        null,
+        'student_target',
+      ),
+    ).toEqual(['Status: Open → Achieved', 'Closed on: — → 6 Dec 2026'])
+  })
+
+  it('describes a review period and a setting', () => {
+    expect(
+      historyLines(
+        'create',
+        {
+          academic_year_id: 'y',
+          name: 'Autumn',
+          start_date: '2026-09-01',
+          end_date: '2026-12-18',
+        },
+        {},
+        null,
+        'review_period',
+      ),
+    ).toEqual(['Name: Autumn', 'Starts: 1 Sept 2026', 'Ends: 18 Dec 2026'])
+    expect(
+      historyLines(
+        'update',
+        {
+          changes: {
+            active: { from: true, to: false },
+            sort_order: { from: 1, to: 4 },
+          },
+        },
+        {},
+        null,
+        'behaviour_category',
+      ),
+    ).toEqual(['Status: Active → Archived', 'Order: 1 → 4'])
+    expect(
+      historyLines(
+        'create',
+        { name: 'Teamwork', kind: 'positive', sort_order: 2, active: true },
+        {},
+        null,
+        'behaviour_category',
+      ),
+    ).toEqual([
+      'Name: Teamwork',
+      'Kind: Positive',
+      'Order: 2',
+      'Status: Active',
+    ])
+  })
+})
+
 describe('historyVerb', () => {
   it('names each action, telling an undo from a delete', () => {
     expect(historyVerb('create', {})).toBe('Added')
