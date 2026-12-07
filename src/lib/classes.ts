@@ -109,3 +109,18 @@ export function sortClasses<T extends SortableClass>(
 ): T[] {
   return [...classes].sort(compareClasses)
 }
+
+/** GCSE I–III rank 100–199 and A Level 200 (see stageRank). */
+const GCSE_RANK = 100
+const A_LEVEL_RANK = 200
+
+/**
+ * Whether a class is a GCSE or A Level class, by its name or year group, or
+ * null for any other class (including one whose stage isn't recognised).
+ */
+export function examStage(cls: SortableClass): 'gcse' | 'a_level' | null {
+  const rank = classRank(cls)
+  if (rank === A_LEVEL_RANK) return 'a_level'
+  if (rank >= GCSE_RANK && rank < A_LEVEL_RANK) return 'gcse'
+  return null
+}

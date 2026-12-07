@@ -25,6 +25,8 @@ type Props = {
   /** The students to choose from; unused when editing, as the student is fixed. */
   students?: StudentSummary[]
   defaultType?: IncidentType
+  /** A student to pre-select, if they are one of `students`. */
+  defaultStudentId?: string
   action: (formData: FormData) => Promise<ActionResult>
   submitLabel: string
 }
@@ -33,10 +35,15 @@ export default function IncidentForm({
   initial,
   students = [],
   defaultType = 'medical',
+  defaultStudentId,
   action,
   submitLabel,
 }: Props): React.ReactElement {
-  const [studentId, setStudentId] = useState('')
+  const [studentId, setStudentId] = useState(
+    students.some((s) => s.id === defaultStudentId)
+      ? (defaultStudentId ?? '')
+      : '',
+  )
   const [parentNotified, setParentNotified] = useState(
     initial?.parent_notified ?? false,
   )
@@ -85,6 +92,7 @@ export default function IncidentForm({
               <StudentSearch
                 students={students}
                 onSelect={setStudentId}
+                initialId={studentId}
                 error={fieldError('student_id')}
               />
             </>

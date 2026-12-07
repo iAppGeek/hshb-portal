@@ -496,6 +496,57 @@ describe('runAction — audit', () => {
     )
   })
 
+  it('writes one entry per row with the entries form', async () => {
+    await runAction({
+      name: 'progress.award',
+      formData: formData(),
+      run: vi.fn().mockResolvedValue(['p1', 'p2']),
+      audit: {
+        entries: (ids: string[]) =>
+          ids.map((id) => ({
+            action: 'create' as const,
+            entity: 'behaviour_point',
+            entityId: id,
+            details: { id },
+          })),
+      },
+      fallbackError: 'Failed.',
+    })
+
+    expect(mockAudit.mock.calls).toEqual([
+      [
+        {
+          staffId: 'staff-1',
+          action: 'create',
+          entity: 'behaviour_point',
+          entityId: 'p1',
+          details: { id: 'p1' },
+        },
+      ],
+      [
+        {
+          staffId: 'staff-1',
+          action: 'create',
+          entity: 'behaviour_point',
+          entityId: 'p2',
+          details: { id: 'p2' },
+        },
+      ],
+    ])
+  })
+
+  it('writes nothing when the entries form returns no rows', async () => {
+    await runAction({
+      name: 'progress.marks',
+      formData: formData(),
+      run: vi.fn().mockResolvedValue([]),
+      audit: { entries: () => [] },
+      fallbackError: 'Failed.',
+    })
+
+    expect(mockAudit).not.toHaveBeenCalled()
+  })
+
   it('does not write an audit entry when audit is omitted', async () => {
     await runAction({
       name: 'test.action',

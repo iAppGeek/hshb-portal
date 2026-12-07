@@ -124,6 +124,7 @@ export type {
 } from './guardians'
 export {
   getAllClasses,
+  getClassOptionsAllYears,
   getClassEmailRosters,
   getClassesByAcademicYear,
   getClassById,
@@ -138,6 +139,7 @@ export {
 } from './classes'
 export type {
   ClassOption,
+  ClassYearOption,
   MigrationAction,
   MigrateClassResult,
 } from './classes'
@@ -155,6 +157,7 @@ export {
   getLessonPlanCountByDate,
   getLessonPlans,
   getLessonPlanById,
+  getLessonPlanIdForClassDate,
   createLessonPlan,
   updateLessonPlan,
 } from './lesson-plans'
@@ -243,3 +246,123 @@ export { getDashboardStats } from './dashboard'
 export type { DashboardStats } from './dashboard'
 export { logAuditEvent } from './audit-log'
 export type { AuditAction, AuditEntry } from './audit-log'
+export {
+  assertRecordable,
+  getClassRosterOn,
+  getProgressClass,
+  getStudentInClass,
+  getClassStudentsInYear,
+} from './progress-rules'
+export type { ProgressClass, RosterStudent } from './progress-rules'
+export {
+  getBehaviourCategories,
+  createBehaviourCategory,
+  updateBehaviourCategory,
+  setBehaviourCategoryActive,
+  deleteBehaviourCategory,
+  getProgressSkills,
+  createProgressSkill,
+  updateProgressSkill,
+  setProgressSkillActive,
+  deleteProgressSkill,
+} from './progress-settings'
+export type {
+  BehaviourCategoryRow,
+  ProgressSkillRow,
+  Change,
+} from './progress-settings'
+export {
+  awardPoints,
+  getPointById,
+  updatePoint,
+  deletePoint,
+  deletePoints,
+  getPointTotalsForDate,
+  getStudentPointSummary,
+} from './behaviour-points'
+export type { CategoryCount, PointRow, PointTotals } from './behaviour-points'
+export {
+  recordGrade,
+  getGradeById,
+  updateGrade,
+  deleteGrade,
+  getLatestGrades,
+} from './skill-grades'
+export type { GradeRow, SkillGradeSummary } from './skill-grades'
+export { addNote, getNoteById, updateNote, deleteNote } from './student-notes'
+export type { NoteRow } from './student-notes'
+export {
+  getProgressFeed,
+  getEntryMeta,
+  getEntryHistory,
+  getFeedRecorders,
+  getProgressChanges,
+} from './progress-feed'
+export type {
+  FeedEntry,
+  FeedFilter,
+  EntryMeta,
+  HistoryEntry,
+  ProgressChange,
+  ChangeFilter,
+} from './progress-feed'
+export {
+  getReviewPeriods,
+  createReviewPeriod,
+  updateReviewPeriod,
+  deleteReviewPeriod,
+} from './progress-settings'
+export type { ReviewPeriodRow } from './progress-settings'
+export {
+  addTarget,
+  getTargetById,
+  updateTarget,
+  setTargetStatus,
+  deleteTarget,
+  getOpenTargets,
+} from './student-targets'
+export type { TargetRow } from './student-targets'
+export {
+  setHomework,
+  getHomeworkById,
+  updateHomework,
+  deleteHomework,
+  getHomeworkForClass,
+  getHomeworkDue,
+  getHomeworkSheet,
+  saveHomeworkMarks,
+} from './homework'
+export type {
+  HomeworkRow,
+  HomeworkRecordRow,
+  HomeworkSummary,
+  HomeworkSheet,
+  HomeworkMark,
+  SheetChanges,
+  SheetStudent,
+} from './homework'
+export {
+  createAssessment,
+  getAssessmentById,
+  updateAssessment,
+  deleteAssessment,
+  getAssessmentsForClass,
+  getAssessmentSheet,
+  saveAssessmentResults,
+} from './assessments'
+export type {
+  AssessmentRow,
+  ResultRow,
+  AssessmentSummary,
+  AssessmentSheet,
+  ResultInput,
+} from './assessments'
+export {
+  getClassProgressSummary,
+  getProgressOverview,
+} from './progress-summary'
+export type {
+  ClassSummaryRow,
+  ProgressOverviewRow,
+  SummaryGrade,
+} from './progress-summary'

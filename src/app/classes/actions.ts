@@ -40,6 +40,7 @@ async function createClassAction(formData: FormData): Promise<ActionResult> {
         room_number: classData.room_number,
         academic_year_id: classData.academic_year_id,
         teacher_id: classData.teacher_id,
+        grading_scale: classData.grading_scale,
       })
       await setClassStudents(cls.id, student_ids)
       return cls
@@ -77,6 +78,7 @@ async function updateClassAction(
         year_group: classData.year_group,
         room_number: classData.room_number,
         teacher_id: classData.teacher_id,
+        grading_scale: classData.grading_scale,
       })
       await setClassStudents(id, student_ids)
     },

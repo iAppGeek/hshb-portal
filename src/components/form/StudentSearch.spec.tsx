@@ -33,6 +33,26 @@ describe('StudentSearch', () => {
     expect(screen.queryByLabelText(/Student/)).toBeNull()
   })
 
+  it('starts with the initial student chosen', () => {
+    render(
+      <StudentSearch
+        students={students}
+        onSelect={vi.fn()}
+        initialId="student-2"
+      />,
+    )
+    expect(screen.getByText('Georgiou, Nikos')).toBeTruthy()
+    expect(screen.getByLabelText('Clear student selection')).toBeTruthy()
+  })
+
+  it('ignores an initial id that is not in the list', () => {
+    render(
+      <StudentSearch students={students} onSelect={vi.fn()} initialId="nope" />,
+    )
+    expect(screen.getByLabelText(/Student/)).toBeTruthy()
+    expect(screen.queryByLabelText('Clear student selection')).toBeNull()
+  })
+
   it('clears the selection', () => {
     const onSelect = vi.fn()
     render(<StudentSearch students={students} onSelect={onSelect} />)

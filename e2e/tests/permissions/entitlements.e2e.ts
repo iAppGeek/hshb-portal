@@ -40,6 +40,21 @@ const ROUTE_RULES: RouteRule[] = [
     redirectTo: '/lesson-plans',
   },
   {
+    route: '/progress',
+    allowedRoles: ['admin', 'headteacher', 'teacher', 'secretary'],
+    redirectTo: '/dashboard',
+  },
+  {
+    route: '/progress/settings',
+    allowedRoles: ['admin', 'headteacher'],
+    redirectTo: '/dashboard',
+  },
+  {
+    route: '/progress/changes',
+    allowedRoles: ['admin', 'headteacher'],
+    redirectTo: '/dashboard',
+  },
+  {
     route: '/reports',
     allowedRoles: ['admin', 'headteacher', 'secretary'],
     redirectTo: '/dashboard',

@@ -14,6 +14,11 @@ import {
 } from '@/components/form'
 import { personName } from '@/lib/format'
 import { matchesAny, normaliseQuery } from '@/lib/grid/search'
+import {
+  GRADING_SCALE_LABELS,
+  GRADING_SCALES,
+  type GradingScale,
+} from '@/lib/progress'
 import type { ActionResult } from '@/lib/action'
 
 export type ClassFormTeacher = {
@@ -44,6 +49,7 @@ export type ClassFormData = {
   room_number: string | null
   academic_year_id: string
   teacher_id: string | null
+  grading_scale: GradingScale
   /** The assigned teacher, so the form can name one who has since left. */
   teacher?: { first_name: string; last_name: string } | null
   student_classes: ClassFormMember[]
@@ -191,6 +197,20 @@ export default function ClassForm({
               error={fieldError('academic_year_id')}
             />
           )}
+          <SelectField
+            label="Grading scale"
+            name="grading_scale"
+            defaultValue={classData?.grading_scale}
+            placeholder={
+              classData ? undefined : 'Automatic (from the class name)'
+            }
+            hint="The scale its skill grades use. Effort is always on the 3-point scale."
+            options={GRADING_SCALES.map((scale) => ({
+              value: scale,
+              label: GRADING_SCALE_LABELS[scale],
+            }))}
+            error={fieldError('grading_scale')}
+          />
           <SelectField
             label="Teacher"
             name="teacher_id"

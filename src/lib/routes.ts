@@ -2,6 +2,8 @@ import {
   canAccessAdminTasks,
   canAccessReports,
   canManageFinance,
+  canManageProgressSettings,
+  canViewProgressChangeLog,
   canManageHr,
   canReviewRegistrations,
   canViewGuardians,
@@ -16,6 +18,7 @@ export type IconName =
   | 'guardians'
   | 'classes'
   | 'attendance'
+  | 'progress'
   | 'lessonPlans'
   | 'clock'
   | 'incidents'
@@ -58,6 +61,28 @@ export const routes: readonly AppRoute[] = [
     label: 'Attendance',
     icon: 'attendance',
     nav: true,
+  },
+  { href: '/progress', label: 'Progress', icon: 'progress', nav: true },
+  {
+    href: '/progress/settings',
+    label: 'Progress settings',
+    icon: 'progress',
+    permission: canManageProgressSettings,
+    nav: false,
+  },
+  {
+    href: '/progress/changes',
+    label: 'Progress change log',
+    icon: 'progress',
+    permission: canViewProgressChangeLog,
+    nav: false,
+  },
+  {
+    href: '/progress/export',
+    label: 'Progress export',
+    icon: 'progress',
+    permission: canViewProgressChangeLog,
+    nav: false,
   },
   {
     href: '/lesson-plans',

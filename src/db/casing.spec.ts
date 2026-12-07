@@ -23,7 +23,7 @@ describe('snakeKey / camelKey', () => {
         }
       }
     }
-    expect(tables).toHaveLength(22)
+    expect(tables).toHaveLength(33)
     expect(mismatches).toEqual([])
   })
 

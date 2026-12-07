@@ -48,6 +48,24 @@ describe('LessonPlanForm', () => {
     )
   })
 
+  it('preselects the class and date it is given', () => {
+    render(
+      <LessonPlanForm
+        classes={classes}
+        defaultClassId={classes[1].id}
+        defaultDate="2026-10-05"
+        action={vi.fn()}
+        submitLabel="Add Lesson Plan"
+      />,
+    )
+    expect((screen.getByLabelText(/Class/) as HTMLSelectElement).value).toBe(
+      classes[1].id,
+    )
+    expect(
+      (screen.getByLabelText(/Lesson date/) as HTMLInputElement).value,
+    ).toBe('2026-10-05')
+  })
+
   it('shows the class read-only and prefills the plan when editing', () => {
     const { container } = render(
       <LessonPlanForm

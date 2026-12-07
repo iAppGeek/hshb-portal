@@ -13,6 +13,7 @@ import {
   getClassEmailRosters,
   getClassesByAcademicYear,
   getClassesByTeacher,
+  getClassOptionsAllYears,
   getClassWithStudents,
   getEnrolmentsForClass,
   getEnrolmentsInRange,
@@ -36,6 +37,23 @@ beforeAll(async () => {
 })
 afterAll(resetDatabase)
 
+describe('getClassOptionsAllYears', () => {
+  it('lists every class with its year code, newest year first', async () => {
+    const options = await getClassOptionsAllYears()
+    const current = options.filter((o) => o.year_code === '2026-27')
+    expect(current.map((o) => o.name)).toEqual(['Alpha', 'Beta', 'Gamma'])
+    expect(options[0]).toEqual({
+      id: expect.any(String),
+      name: expect.any(String),
+      year_group: expect.any(String),
+      year_code: '2026-27',
+    })
+    expect(options.map((o) => o.id)).toEqual(
+      expect.arrayContaining(Object.values(SEED.classes)),
+    )
+  })
+})
+
 describe('class lists', () => {
   it('lists the current year’s active classes with teacher and year code', async () => {
     const all = await getAllClasses()
@@ -49,6 +67,7 @@ describe('class lists', () => {
       created_at: expect.any(String),
       active: true,
       academic_year_id: SEED.years.current,
+      grading_scale: 'expectations',
       academic_year: '2026-27',
       teacher: {
         id: SEED.staff.teacher,
@@ -274,6 +293,26 @@ describe('writes', () => {
       name: 'Delta 2',
       room_number: 'R4',
     })
+  })
+
+  it('defaults the grading scale from the class name, and keeps a chosen one', async () => {
+    const gcse = await createClass({
+      name: 'GCSE II',
+      year_group: 'GCSE',
+      academic_year_id: SEED.years.current,
+      teacher_id: SEED.staff.teacher2,
+    })
+    expect(gcse.grading_scale).toBe('gcse')
+    const chosen = await createClass({
+      name: 'Adults',
+      year_group: 'Adults',
+      academic_year_id: SEED.years.current,
+      teacher_id: SEED.staff.teacher2,
+      grading_scale: 'a_level',
+    })
+    expect(chosen.grading_scale).toBe('a_level')
+    await updateClass(chosen.id, { grading_scale: 'expectations' })
+    expect((await getClassById(chosen.id))?.grading_scale).toBe('expectations')
   })
 
   it('rejects a duplicate name in the same year', async () => {

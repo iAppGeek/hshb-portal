@@ -4,6 +4,7 @@ import {
   and,
   asc,
   countDistinct,
+  desc,
   eq,
   gte,
   inArray,
@@ -21,6 +22,7 @@ import { addDays } from '@/lib/compliance'
 import { todayInSchoolTz } from '@/lib/datetime'
 import { asDbError, DbError } from '@/lib/db-error'
 import type { EnrolmentRow } from '@/lib/enrolment'
+import { defaultGradingScale, type GradingScale } from '@/lib/progress'
 import { isUuid } from '@/lib/uuid'
 
 import { toCamel, toSnake, type Snake } from './casing'
@@ -228,6 +230,44 @@ export async function getClassesByAcademicYear(
   return sortClasses(toSnake(rows.map(withYearCode)))
 }
 
+export type ClassYearOption = {
+  id: string
+  name: string
+  year_group: string
+  /** The class's academic year code, e.g. 2026-27. */
+  year_code: string
+}
+
+/**
+ * Every class of every year as a short list for a filter: newest year first,
+ * each year in school order. Light on purpose (no teacher or student counts).
+ */
+export async function getClassOptionsAllYears(): Promise<ClassYearOption[]> {
+  const rows = await db
+    .select({
+      id: classes.id,
+      name: classes.name,
+      year_group: classes.yearGroup,
+      year_code: academicYears.code,
+      year_start: academicYears.startDate,
+    })
+    .from(classes)
+    .innerJoin(academicYears, eq(academicYears.id, classes.academicYearId))
+    .orderBy(desc(academicYears.startDate))
+  const byYear = new Map<string, typeof rows>()
+  for (const row of rows) {
+    byYear.set(row.year_start, [...(byYear.get(row.year_start) ?? []), row])
+  }
+  return [...byYear.values()].flatMap((year) =>
+    sortClasses(year).map(({ id, name, year_group, year_code }) => ({
+      id,
+      name,
+      year_group,
+      year_code,
+    })),
+  )
+}
+
 export async function getClassById(
   id: string,
 ): Promise<ClassWithMembers | null> {
@@ -388,13 +428,23 @@ type ClassInsert = {
   academic_year_id: string
   teacher_id: string
   active?: boolean
+  /** Defaults from the class's name or year group (defaultGradingScale). */
+  grading_scale?: GradingScale
 }
 
 /** Throws if the teacher has left, or leaves before the class's year starts. */
 export async function createClass(data: ClassInsert): Promise<Snake<Class>> {
   return db.transaction(async (tx) => {
     await assertCanBeGivenClass(tx, data.teacher_id, data.academic_year_id)
-    const [row] = await tx.insert(classes).values(toCamel(data)).returning()
+    const [row] = await tx
+      .insert(classes)
+      .values(
+        toCamel({
+          ...data,
+          grading_scale: data.grading_scale ?? defaultGradingScale(data),
+        }),
+      )
+      .returning()
     return toSnake(row)
   })
 }
@@ -566,6 +616,7 @@ export async function migrateClass({
             academicYearId: newClass.academic_year_id,
             teacherId: newClass.teacher_id,
             active: true,
+            gradingScale: defaultGradingScale(newClass),
           })
           .returning({ id: classes.id })
         newClassId = created.id
