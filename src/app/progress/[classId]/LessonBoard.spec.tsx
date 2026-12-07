@@ -148,7 +148,11 @@ describe('LessonBoard', () => {
     expect(screen.queryByTestId('quick-entry')).toBeNull()
 
     vi.mocked(undoEntriesAction).mockResolvedValue({ data: { ids: ['p1'] } })
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    // The toast can render while the award transition is still pending (its
+    // button then reads "Undoing…"), so wait for the button to settle.
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Undo' }, { timeout: 5000 }),
+    )
     await waitFor(() =>
       expect(
         within(tile('Eleni P.')).getByLabelText('2 positive'),
