@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireSession, type Actor } from '@/auth/require'
 import {
   getCurrentAcademicYear,
+  getLessonPlanIdForClassDate,
   getProgressClass,
   type ProgressClass,
 } from '@/db'
@@ -13,6 +14,7 @@ import LessonPage from './page'
 vi.mock('@/auth/require', () => ({ requireSession: vi.fn() }))
 vi.mock('@/db', () => ({
   getCurrentAcademicYear: vi.fn(),
+  getLessonPlanIdForClassDate: vi.fn(),
   getProgressClass: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({
@@ -80,6 +82,7 @@ beforeEach(() => {
   as('teacher')
   vi.mocked(getProgressClass).mockResolvedValue(CLASS)
   vi.mocked(getCurrentAcademicYear).mockResolvedValue({ id: YEAR } as never)
+  vi.mocked(getLessonPlanIdForClassDate).mockResolvedValue(null)
 })
 
 afterEach(() => {
@@ -97,6 +100,24 @@ describe('LessonPage', () => {
     expect(screen.getByText('Tests').getAttribute('href')).toBe(
       '/progress/c1?tab=assessments&date=2026-12-05',
     )
+  })
+
+  it('links to the day’s plan when there is one', async () => {
+    vi.mocked(getLessonPlanIdForClassDate).mockResolvedValue('plan-1')
+    render(await LessonPage(props({ date: '2026-11-28' })))
+    expect(getLessonPlanIdForClassDate).toHaveBeenCalledWith('c1', '2026-11-28')
+    expect(screen.getByText('Plan ▸').getAttribute('href')).toBe(
+      '/lesson-plans/plan-1',
+    )
+    expect(screen.queryByText('Add plan ▸')).toBeNull()
+  })
+
+  it('offers to add a plan when there is none and the viewer can record', async () => {
+    render(await LessonPage(props({ date: '2026-11-28' })))
+    expect(screen.getByText('Add plan ▸').getAttribute('href')).toBe(
+      '/lesson-plans/new?classId=c1&date=2026-11-28',
+    )
+    expect(screen.queryByText('Plan ▸')).toBeNull()
   })
 
   it('keeps a valid date and ignores one outside the year or in the future', async () => {
@@ -132,6 +153,7 @@ describe('LessonPage', () => {
     as('secretary', 'sec')
     render(await LessonPage(props()))
     expect(screen.getByText('Students tab 2026-12-05 view')).toBeTruthy()
+    expect(screen.queryByText('Add plan ▸')).toBeNull()
   })
 
   it('stops at the year end for a past-year class', async () => {

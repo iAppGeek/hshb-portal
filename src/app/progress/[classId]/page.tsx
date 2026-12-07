@@ -4,8 +4,13 @@ import { notFound } from 'next/navigation'
 
 import { requireSession } from '@/auth/require'
 import TabBar from '@/components/TabBar'
-import { getCurrentAcademicYear, getProgressClass } from '@/db'
+import {
+  getCurrentAcademicYear,
+  getLessonPlanIdForClassDate,
+  getProgressClass,
+} from '@/db'
 import { todayInSchoolTz } from '@/lib/datetime'
+import { canCreateLessonPlans } from '@/lib/permissions'
 import { recordableRange } from '@/lib/progress'
 import { canRecordForClass, canViewClassProgress } from '@/lib/progressAccess'
 
@@ -29,6 +34,9 @@ const TABS = [
   { key: 'activity', label: 'Activity' },
 ] as const
 type TabKey = (typeof TABS)[number]['key']
+
+const headerLink =
+  'rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200'
 
 /** The requested day if the class's year allows it; otherwise its latest. */
 function chooseDate(
@@ -69,6 +77,7 @@ export default async function LessonPage({
   const date = chooseDate(query.date, range, cls.year.start_date)
   const canRecord =
     range !== null && canRecordForClass(actor, cls, currentYear.id)
+  const planId = await getLessonPlanIdForClassDate(cls.id, date)
   const tab: TabKey = TABS.some((t) => t.key === query.tab)
     ? (query.tab as TabKey)
     : 'students'
@@ -82,12 +91,29 @@ export default async function LessonPage({
         backHref="/progress"
         backLabel="Progress"
         action={
-          <Link
-            href={`/attendance?classId=${cls.id}&date=${date}`}
-            className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-200"
-          >
-            Register ▸
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {planId ? (
+              <Link href={`/lesson-plans/${planId}`} className={headerLink}>
+                Plan ▸
+              </Link>
+            ) : (
+              canRecord &&
+              canCreateLessonPlans(actor.role) && (
+                <Link
+                  href={`/lesson-plans/new?classId=${cls.id}&date=${date}`}
+                  className={headerLink}
+                >
+                  Add plan ▸
+                </Link>
+              )
+            )}
+            <Link
+              href={`/attendance?classId=${cls.id}&date=${date}`}
+              className={headerLink}
+            >
+              Register ▸
+            </Link>
+          </div>
         }
       />
 

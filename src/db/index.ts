@@ -155,6 +155,7 @@ export {
   getLessonPlanCountByDate,
   getLessonPlans,
   getLessonPlanById,
+  getLessonPlanIdForClassDate,
   createLessonPlan,
   updateLessonPlan,
 } from './lesson-plans'

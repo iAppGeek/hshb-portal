@@ -18,8 +18,19 @@ vi.mock('@/db', () => ({
 }))
 
 vi.mock('../LessonPlanForm', () => ({
-  default: ({ submitLabel }: { submitLabel: string }) => (
-    <div>LessonPlanForm {submitLabel}</div>
+  default: ({
+    submitLabel,
+    defaultClassId,
+    defaultDate,
+  }: {
+    submitLabel: string
+    defaultClassId?: string
+    defaultDate?: string
+  }) => (
+    <div>
+      LessonPlanForm {submitLabel} {defaultClassId ?? 'no class'}{' '}
+      {defaultDate ?? 'no date'}
+    </div>
   ),
 }))
 
@@ -44,7 +55,9 @@ describe('AddLessonPlanPage', () => {
   it('redirects to /login when not authenticated', async () => {
     vi.mocked(auth).mockResolvedValue(null as any)
 
-    await expect(AddLessonPlanPage()).rejects.toThrow('NEXT_REDIRECT:/login')
+    await expect(
+      AddLessonPlanPage({ searchParams: Promise.resolve({}) }),
+    ).rejects.toThrow('NEXT_REDIRECT:/login')
   })
 
   it('redirects to /lesson-plans for secretary role', async () => {
@@ -52,9 +65,9 @@ describe('AddLessonPlanPage', () => {
       user: { role: 'secretary', staffId: 'staff-4' },
     } as any)
 
-    await expect(AddLessonPlanPage()).rejects.toThrow(
-      'NEXT_REDIRECT:/lesson-plans',
-    )
+    await expect(
+      AddLessonPlanPage({ searchParams: Promise.resolve({}) }),
+    ).rejects.toThrow('NEXT_REDIRECT:/lesson-plans')
   })
 
   it('renders LessonPlanForm for admin with all classes', async () => {
@@ -63,8 +76,10 @@ describe('AddLessonPlanPage', () => {
     } as any)
     vi.mocked(getAllClasses).mockResolvedValue([mockClass] as any)
 
-    render(await AddLessonPlanPage())
-    expect(screen.getByText('LessonPlanForm Add Lesson Plan')).toBeTruthy()
+    render(await AddLessonPlanPage({ searchParams: Promise.resolve({}) }))
+    expect(
+      screen.getByText('LessonPlanForm Add Lesson Plan no class no date'),
+    ).toBeTruthy()
     expect(getAllClasses).toHaveBeenCalled()
     expect(getClassesByTeacher).not.toHaveBeenCalled()
   })
@@ -75,7 +90,7 @@ describe('AddLessonPlanPage', () => {
     } as any)
     vi.mocked(getClassesByTeacher).mockResolvedValue([mockClass] as any)
 
-    render(await AddLessonPlanPage())
+    render(await AddLessonPlanPage({ searchParams: Promise.resolve({}) }))
     expect(getClassesByTeacher).toHaveBeenCalledWith('staff-3')
     expect(getAllClasses).not.toHaveBeenCalled()
   })
@@ -86,8 +101,45 @@ describe('AddLessonPlanPage', () => {
     } as any)
     vi.mocked(getAllClasses).mockResolvedValue([mockClass] as any)
 
-    render(await AddLessonPlanPage())
-    expect(screen.getByText('LessonPlanForm Add Lesson Plan')).toBeTruthy()
+    render(await AddLessonPlanPage({ searchParams: Promise.resolve({}) }))
+    expect(
+      screen.getByText('LessonPlanForm Add Lesson Plan no class no date'),
+    ).toBeTruthy()
     expect(getAllClasses).toHaveBeenCalled()
+  })
+
+  it('passes the class and date from the query to the form', async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-1' },
+    } as any)
+    vi.mocked(getAllClasses).mockResolvedValue([mockClass] as any)
+
+    render(
+      await AddLessonPlanPage({
+        searchParams: Promise.resolve({
+          classId: 'class-1',
+          date: '2026-10-05',
+        }),
+      }),
+    )
+    expect(
+      screen.getByText('LessonPlanForm Add Lesson Plan class-1 2026-10-05'),
+    ).toBeTruthy()
+  })
+
+  it('ignores a malformed date', async () => {
+    vi.mocked(auth).mockResolvedValue({
+      user: { role: 'admin', staffId: 'staff-1' },
+    } as any)
+    vi.mocked(getAllClasses).mockResolvedValue([mockClass] as any)
+
+    render(
+      await AddLessonPlanPage({
+        searchParams: Promise.resolve({ date: 'tomorrow' }),
+      }),
+    )
+    expect(
+      screen.getByText('LessonPlanForm Add Lesson Plan no class no date'),
+    ).toBeTruthy()
   })
 })

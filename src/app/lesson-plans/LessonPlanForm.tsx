@@ -16,6 +16,10 @@ import { todayInSchoolTz } from '@/lib/datetime'
 type Props = {
   initial?: LessonPlanRow
   classes: ClassOption[]
+  /** A class to pre-select, if it is one of `classes`. */
+  defaultClassId?: string
+  /** The lesson date to start with; today by default. */
+  defaultDate?: string
   action: (formData: FormData) => Promise<ActionResult>
   submitLabel: string
 }
@@ -23,6 +27,8 @@ type Props = {
 export default function LessonPlanForm({
   initial,
   classes,
+  defaultClassId,
+  defaultDate,
   action,
   submitLabel,
 }: Props): React.ReactElement {
@@ -43,7 +49,10 @@ export default function LessonPlanForm({
               label="Class"
               name="class_id"
               required
-              defaultValue={classes.length === 1 ? classes[0].id : ''}
+              defaultValue={
+                classes.find((c) => c.id === defaultClassId)?.id ??
+                (classes.length === 1 ? classes[0].id : '')
+              }
               placeholder={classes.length !== 1 ? 'Select a class…' : undefined}
               options={classes.map((c) => ({
                 value: c.id,
@@ -58,7 +67,9 @@ export default function LessonPlanForm({
             name="lesson_date"
             type="date"
             required
-            defaultValue={initial?.lesson_date ?? todayInSchoolTz()}
+            defaultValue={
+              initial?.lesson_date ?? defaultDate ?? todayInSchoolTz()
+            }
             error={fieldError('lesson_date')}
           />
 

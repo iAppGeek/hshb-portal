@@ -73,6 +73,20 @@ export async function getLessonPlans(options?: {
   return toSnake(rows)
 }
 
+/** The id of a class's plan for a day (there is at most one), or null. */
+export async function getLessonPlanIdForClassDate(
+  classId: string,
+  date: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: lessonPlans.id })
+    .from(lessonPlans)
+    .where(
+      and(eq(lessonPlans.classId, classId), eq(lessonPlans.lessonDate, date)),
+    )
+  return row?.id ?? null
+}
+
 export async function getLessonPlanById(
   id: string,
 ): Promise<LessonPlanRow | null> {

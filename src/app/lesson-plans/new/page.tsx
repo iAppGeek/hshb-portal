@@ -11,11 +11,18 @@ import LessonPlanForm from '../LessonPlanForm'
 
 export const metadata: Metadata = { title: 'Add Lesson Plan' }
 
-export default async function AddLessonPlanPage() {
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+export default async function AddLessonPlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ classId?: string; date?: string }>
+}) {
   const actor = await requireSession()
   const role = actor.role
   if (!canCreateLessonPlans(role)) redirect('/lesson-plans')
 
+  const { classId, date } = await searchParams
   const staffId = actor.staffId
   const classes = isTeacher(role)
     ? await getClassesByTeacher(staffId)
@@ -31,6 +38,8 @@ export default async function AddLessonPlanPage() {
       />
       <LessonPlanForm
         classes={classes}
+        defaultClassId={classId}
+        defaultDate={date && ISO_DATE.test(date) ? date : undefined}
         action={saveLessonPlanAction.bind(null, null)}
         submitLabel="Add Lesson Plan"
       />

@@ -7,6 +7,7 @@ import {
   getLessonPlanById,
   getLessonPlanCount,
   getLessonPlanCountByDate,
+  getLessonPlanIdForClassDate,
   getLessonPlans,
   updateLessonPlan,
 } from './lesson-plans'
@@ -20,6 +21,22 @@ describe('lesson plans', () => {
     const seeded = await getLessonPlanById(SEED.lessonPlan)
     expect(await getLessonPlanCountByDate(seeded!.lesson_date)).toBe(1)
     expect(await getLessonPlanCountByDate('2000-01-01')).toBe(0)
+  })
+
+  it('finds the plan for a class and day, or null', async () => {
+    const seeded = await getLessonPlanById(SEED.lessonPlan)
+    expect(
+      await getLessonPlanIdForClassDate(
+        SEED.classes.alpha,
+        seeded!.lesson_date,
+      ),
+    ).toBe(SEED.lessonPlan)
+    expect(
+      await getLessonPlanIdForClassDate(SEED.classes.beta, seeded!.lesson_date),
+    ).toBeNull()
+    expect(
+      await getLessonPlanIdForClassDate(SEED.classes.alpha, '2000-01-01'),
+    ).toBeNull()
   })
 
   it('creates, updates and reads a plan with its class and people', async () => {
