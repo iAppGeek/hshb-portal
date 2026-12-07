@@ -289,6 +289,10 @@ describe('getProgressChanges', () => {
     ])
     expect(await entities({ action: 'delete' })).toEqual(['student_note'])
     expect(await entities({ entity: 'student' })).toEqual([])
+    // A non-progress entity never reaches the log, even when asked for.
+    expect(await getProgressChanges({ entity: 'student', limit: 100 })).toEqual(
+      [],
+    )
   })
 
   it('finds a homework mark by its class when the audit row carries it', async () => {

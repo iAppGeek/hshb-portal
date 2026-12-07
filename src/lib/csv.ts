@@ -2,7 +2,7 @@
 // formula are made plain text first, so a note typed as =HYPERLINK(...) can't
 // run when someone opens the file.
 
-const FORMULA_START = /^[=+\-@]/
+const FORMULA_START = /^[=+\-@\t\r]/
 const NEEDS_QUOTES = /[",\r\n]/
 
 function cell(value: string): string {

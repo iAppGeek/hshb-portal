@@ -24,6 +24,10 @@ describe('toCsv', () => {
     )
   })
 
+  it('also guards cells starting with a tab or carriage return', () => {
+    expect(toCsv([['\t=1', '\rx']])).toBe('\'\t=1,"\'\rx"\r\n')
+  })
+
   it('quotes a guarded cell that also needs quotes', () => {
     expect(toCsv([['=a,b']])).toBe(`"'=a,b"\r\n`)
   })

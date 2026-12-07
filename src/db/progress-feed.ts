@@ -487,9 +487,9 @@ export async function getProgressChanges(
 ): Promise<ProgressChange[]> {
   const entities = Object.values(PROGRESS_ENTITIES)
   const conditions: (SQL | undefined)[] = [
-    filter.entity
-      ? eq(auditLog.entity, filter.entity)
-      : inArray(auditLog.entity, entities),
+    // Always limited to progress tables, whatever entity is asked for.
+    inArray(auditLog.entity, entities),
+    filter.entity ? eq(auditLog.entity, filter.entity) : undefined,
     filter.staffId ? eq(auditLog.staffId, filter.staffId) : undefined,
     filter.action ? eq(auditLog.action, filter.action) : undefined,
     filter.classId
