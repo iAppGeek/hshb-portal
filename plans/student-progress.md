@@ -340,6 +340,8 @@ Class and entry checks, called by every page and action so a teacher can't reach
 | **3. Year-long view**     | Admin overview with coverage; activity across classes with CSV download; change log `/progress/changes`; pre-filled incidents; lesson-plan link.                                                                                                                                                                                                                                |
 | **4. Later**              | Lesson tools (random name picker, group maker); ClassDojo CSV import; parent review report (own plan); retention deletion job; class-staff link for cover teachers; participation in school events; review-meeting notes.                                                                                                                                                       |
 
+Status: phases 1, 2 and 3 are built (this branch); phase 4 is not started.
+
 ### 8.1 Commits
 
 Each phase is one branch and PR. Each commit carries its own tests and leaves `npm test`, `npm run test:int` and the type check green.
