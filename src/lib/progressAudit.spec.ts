@@ -95,3 +95,32 @@ describe('deletedRow', () => {
     })
   })
 })
+
+describe('extra details', () => {
+  const MARK = { id: 'm1', student_id: 's1', status: 'late' }
+  const EXTRA = { class_id: 'c1' }
+
+  it('adds the class to a created, updated or deleted mark', () => {
+    expect(createdRow('homework_record', MARK, EXTRA).details).toEqual({
+      student_id: 's1',
+      status: 'late',
+      class_id: 'c1',
+    })
+    expect(
+      updatedRow(
+        'homework_record',
+        { before: MARK, after: { ...MARK, status: 'completed' } },
+        EXTRA,
+      )?.details,
+    ).toEqual({
+      student_id: 's1',
+      class_id: 'c1',
+      changes: { status: { from: 'late', to: 'completed' } },
+    })
+    expect(deletedRow('homework_record', MARK, {}, EXTRA).details).toEqual({
+      student_id: 's1',
+      status: 'late',
+      class_id: 'c1',
+    })
+  })
+})

@@ -164,6 +164,9 @@ describe('deleteHomeworkAction', () => {
       ['homework_record', 'delete'],
       ['homework', 'delete'],
     ])
+    expect(vi.mocked(logAuditEvent).mock.calls[0][0].details).toMatchObject({
+      class_id: CLASS_ID,
+    })
   })
 })
 
@@ -200,6 +203,9 @@ describe('saveHomeworkMarksAction', () => {
       ['r1', 'create'],
       ['r2', 'update'],
     ])
+    // The class goes on each row, so the change log can filter by it.
+    for (const [e] of vi.mocked(logAuditEvent).mock.calls)
+      expect(e.details).toMatchObject({ class_id: CLASS_ID })
   })
 
   it('writes nothing when nothing changed', async () => {
@@ -265,7 +271,11 @@ describe('tests', () => {
       ]),
     ).toEqual({ data: { changed: 1 } })
     expect(logAuditEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ entity: 'assessment_result', entityId: 'x' }),
+      expect.objectContaining({
+        entity: 'assessment_result',
+        entityId: 'x',
+        details: expect.objectContaining({ class_id: CLASS_ID }),
+      }),
     )
   })
 })

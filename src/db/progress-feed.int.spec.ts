@@ -291,6 +291,33 @@ describe('getProgressChanges', () => {
     expect(await entities({ entity: 'student' })).toEqual([])
   })
 
+  it('finds a homework mark by its class when the audit row carries it', async () => {
+    const MARK = '99000000-0000-4000-8000-000000000010'
+    logAuditEvent({
+      staffId: SEED.staff.teacher,
+      action: 'create',
+      entity: 'homework_record',
+      entityId: MARK,
+      details: {
+        student_id: SEED.students.alice,
+        class_id: SEED.classes.alpha,
+        status: 'late',
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const alpha = await getProgressChanges({
+      classId: SEED.classes.alpha,
+      entity: 'homework_record',
+    })
+    expect(alpha.map((r) => r.entity_id)).toContain(MARK)
+    expect(alpha.find((r) => r.entity_id === MARK)).toMatchObject({
+      class_name: 'Alpha',
+      student_name: 'Alice Student',
+    })
+    const beta = await getProgressChanges({ classId: SEED.classes.beta })
+    expect(beta.map((r) => r.entity_id)).not.toContain(MARK)
+  })
+
   it('filters by school-day dates and pages', async () => {
     const today = todayInSchoolTz()
     const inRange = await getProgressChanges({

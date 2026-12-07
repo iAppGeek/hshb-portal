@@ -25,12 +25,21 @@ function context(row: Row): Record<string, unknown> {
   return out
 }
 
-export function createdRow(entity: string, row: Row): AuditRow {
+/**
+ * `extra` adds fields to `details` for what the row itself doesn't carry, so
+ * the change log can filter by it: a homework or test mark has no class
+ * column, so its class goes here.
+ */
+export function createdRow(
+  entity: string,
+  row: Row,
+  extra: Record<string, unknown> = {},
+): AuditRow {
   return {
     action: 'create',
     entity,
     entityId: row.id,
-    details: values(row),
+    details: { ...values(row), ...extra },
   }
 }
 
@@ -38,6 +47,7 @@ export function createdRow(entity: string, row: Row): AuditRow {
 export function updatedRow(
   entity: string,
   change: { before: Row; after: Row },
+  extra: Record<string, unknown> = {},
 ): AuditRow | null {
   const changes = auditChanges(change.before, change.after, TRACKING_FIELDS)
   if (Object.keys(changes).length === 0) return null
@@ -45,7 +55,7 @@ export function updatedRow(
     action: 'update',
     entity,
     entityId: change.after.id,
-    details: { ...context(change.after), changes },
+    details: { ...context(change.after), ...extra, changes },
   }
 }
 
@@ -53,11 +63,16 @@ export function deletedRow(
   entity: string,
   row: Row,
   options: { undo?: boolean } = {},
+  extra: Record<string, unknown> = {},
 ): AuditRow {
   return {
     action: 'delete',
     entity,
     entityId: row.id,
-    details: { ...values(row), ...(options.undo ? { undo: true } : {}) },
+    details: {
+      ...values(row),
+      ...extra,
+      ...(options.undo ? { undo: true } : {}),
+    },
   }
 }

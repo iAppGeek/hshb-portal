@@ -91,19 +91,25 @@ async function assertCanDelete(
 /** One audit row per mark the save added, changed or cleared. */
 function sheetAudit<T extends { id: string } & Record<string, unknown>>(
   entity: string,
-  changes: SheetChanges<T>,
+  sheet: { changes: SheetChanges<T>; classId: string },
 ): AuditRow[] {
+  // A mark has no class column of its own; the log filters by class.
+  const extra = { class_id: sheet.classId }
+  const { changes } = sheet
   return [
-    ...changes.created.map((r) => createdRow(entity, r)),
+    ...changes.created.map((r) => createdRow(entity, r, extra)),
     ...changes.updated.flatMap((c) => {
-      const row = updatedRow(entity, c)
+      const row = updatedRow(entity, c, extra)
       return row ? [row] : []
     }),
-    ...changes.deleted.map((r) => deletedRow(entity, r)),
+    ...changes.deleted.map((r) => deletedRow(entity, r, {}, extra)),
   ]
 }
 
-function counts<T>(changes: SheetChanges<T>): { changed: number } {
+function counts<T>(sheet: { changes: SheetChanges<T> }): {
+  changed: number
+} {
+  const { changes } = sheet
   return {
     changed:
       changes.created.length + changes.updated.length + changes.deleted.length,
@@ -176,7 +182,14 @@ export async function deleteHomeworkAction(
     },
     audit: {
       entries: (removed) => [
-        ...removed.records.map((r) => deletedRow('homework_record', r)),
+        ...removed.records.map((r) =>
+          deletedRow(
+            'homework_record',
+            r,
+            {},
+            { class_id: removed.homework.class_id },
+          ),
+        ),
         deletedRow('homework', removed.homework),
       ],
     },
@@ -201,7 +214,10 @@ export async function saveHomeworkMarksAction(
       const hw = await getHomeworkById(homeworkId)
       if (!hw) throw new ActionError('That homework no longer exists.')
       await classToRecordIn(actor, hw.class_id)
-      return saveHomeworkMarks(homeworkId, parsed, actor.staffId)
+      return {
+        changes: await saveHomeworkMarks(homeworkId, parsed, actor.staffId),
+        classId: hw.class_id,
+      }
     },
     audit: { entries: (changes) => sheetAudit('homework_record', changes) },
     fallbackError: 'Failed to save the marks. Please try again.',
@@ -275,7 +291,14 @@ export async function deleteAssessmentAction(
     },
     audit: {
       entries: (removed) => [
-        ...removed.results.map((r) => deletedRow('assessment_result', r)),
+        ...removed.results.map((r) =>
+          deletedRow(
+            'assessment_result',
+            r,
+            {},
+            { class_id: removed.assessment.class_id },
+          ),
+        ),
         deletedRow('assessment', removed.assessment),
       ],
     },
@@ -297,7 +320,14 @@ export async function saveAssessmentResultsAction(
       const test = await getAssessmentById(assessmentId)
       if (!test) throw new ActionError('That test no longer exists.')
       await classToRecordIn(actor, test.class_id)
-      return saveAssessmentResults(assessmentId, parsed, actor.staffId)
+      return {
+        changes: await saveAssessmentResults(
+          assessmentId,
+          parsed,
+          actor.staffId,
+        ),
+        classId: test.class_id,
+      }
     },
     audit: { entries: (changes) => sheetAudit('assessment_result', changes) },
     fallbackError: 'Failed to save the marks. Please try again.',
