@@ -27,7 +27,8 @@ export type TimelineEntry = FeedEntry & {
 }
 
 type Props = {
-  classId: string
+  /** The class page being shown; leave out for a feed across classes. */
+  classId?: string
   actor: ProgressActor
   entries: TimelineEntry[]
   /** Category and skill names by id, including archived ones, for history. */
@@ -250,7 +251,11 @@ export default function Timeline({
                 />
               )}
               <div className="mt-2">
-                <History entry={e} classId={classId} names={names} />
+                <History
+                  entry={e}
+                  classId={classId ?? e.class_id}
+                  names={names}
+                />
               </div>
             </li>
           )

@@ -148,4 +148,26 @@ describe('Timeline', () => {
     fireEvent.click(screen.getByRole('button', { name: 'History' }))
     expect(getEntryHistoryAction).toHaveBeenCalledTimes(1)
   })
+
+  it('asks for an entry’s history in its own class when no class page is shown', async () => {
+    vi.mocked(getEntryHistoryAction).mockResolvedValue({ data: [] })
+    render(
+      <Timeline
+        actor={{ staffId: 'me', role: 'admin' }}
+        entries={[timelineEntry({ class_id: 'c2', class_name: 'Beta' })]}
+        names={{}}
+        categories={[]}
+        dateRange={null}
+      />,
+    )
+    expect(screen.getByText('Beta')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    await waitFor(() =>
+      expect(getEntryHistoryAction).toHaveBeenCalledWith(
+        'behaviour_point',
+        'p1',
+        'c2',
+      ),
+    )
+  })
 })

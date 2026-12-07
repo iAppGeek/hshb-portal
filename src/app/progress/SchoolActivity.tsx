@@ -92,7 +92,6 @@ export default async function SchoolActivity({
       />
       <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200">
         <Timeline
-          classId=""
           actor={actor}
           entries={shown}
           names={names}

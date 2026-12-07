@@ -21,6 +21,16 @@ vi.mock('@/db', () => ({
   getProgressSkills: vi.fn(),
 }))
 vi.mock('./actions', () => ({}))
+const timelineProps = vi.fn()
+vi.mock('./_components/Timeline', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./_components/Timeline')>()
+  return {
+    default: (props: React.ComponentProps<typeof actual.default>) => {
+      timelineProps(props)
+      return <actual.default {...props} />
+    },
+  }
+})
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }))
@@ -82,6 +92,8 @@ describe('SchoolActivity', () => {
       offset: 50,
     })
     expect(getFeedRecorders).toHaveBeenCalledWith()
+    expect(timelineProps).toHaveBeenCalledTimes(1)
+    expect(timelineProps.mock.calls[0][0]).not.toHaveProperty('classId')
     expect(screen.getAllByText('Eleni P')).toHaveLength(50)
     expect(screen.getByLabelText('Class')).toBeTruthy()
     expect(screen.queryByLabelText('Student')).toBeNull()
