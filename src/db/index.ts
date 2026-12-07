@@ -124,6 +124,7 @@ export type {
 } from './guardians'
 export {
   getAllClasses,
+  getClassOptionsAllYears,
   getClassEmailRosters,
   getClassesByAcademicYear,
   getClassById,
@@ -138,6 +139,7 @@ export {
 } from './classes'
 export type {
   ClassOption,
+  ClassYearOption,
   MigrationAction,
   MigrateClassResult,
 } from './classes'

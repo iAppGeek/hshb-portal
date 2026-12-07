@@ -4,7 +4,7 @@
  * database as anything else.
  */
 import { ENTRY_ENTITIES, type EntryEntity } from './progress'
-import { isUuid } from './uuid'
+import { queryDate, queryId, queryPage } from './queryParams'
 
 export type FeedQuery = {
   type?: string
@@ -26,25 +26,18 @@ export type ParsedFeedQuery = {
   page: number
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-
 export function parseFeedQuery(query: FeedQuery): ParsedFeedQuery {
-  const id = (v?: string): string | undefined =>
-    v && isUuid(v) ? v : undefined
-  const date = (v?: string): string | undefined =>
-    v && ISO_DATE.test(v) ? v : undefined
   const type = (ENTRY_ENTITIES as readonly string[]).includes(query.type ?? '')
     ? (query.type as EntryEntity)
     : undefined
-  const page = Number.parseInt(query.page ?? '1', 10)
   return {
     types: type ? [type] : undefined,
-    studentId: id(query.student),
-    classId: id(query.class),
-    from: date(query.from),
-    to: date(query.to),
-    recordedBy: id(query.by),
-    page: Number.isFinite(page) && page > 0 ? page : 1,
+    studentId: queryId(query.student),
+    classId: queryId(query.class),
+    from: queryDate(query.from),
+    to: queryDate(query.to),
+    recordedBy: queryId(query.by),
+    page: queryPage(query.page),
   }
 }
 

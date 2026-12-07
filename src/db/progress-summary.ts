@@ -6,6 +6,7 @@ import { sortClasses } from '@/lib/classes'
 import type { GradingScale } from '@/lib/progress'
 
 import { db } from './client'
+import { toIsoTimestamp } from './timestamptz'
 
 export type SummaryGrade = {
   skill_id: string
@@ -150,7 +151,11 @@ export type ProgressOverviewRow = {
   class_id: string
   class_name: string
   year_group: string
-  teacher_name: string | null
+  teacher: {
+    first_name: string
+    last_name: string
+    display_name: string | null
+  } | null
   active: boolean
   students: number
   positive: number
@@ -174,13 +179,27 @@ export async function getProgressOverview(
   from: string,
   to: string,
 ): Promise<ProgressOverviewRow[]> {
-  const rows = await db.execute<ProgressOverviewRow>(sql`
+  type RawRow = Omit<ProgressOverviewRow, 'teacher'> & {
+    teacher_first_name: string | null
+    teacher_last_name: string | null
+    teacher_display_name: string | null
+  }
+  const rows = await db.execute<RawRow>(sql`
+    with roster as (
+      select distinct sc.class_id, sc.student_id
+      from student_classes sc
+      join classes rc on rc.id = sc.class_id
+      where rc.academic_year_id = ${yearId}
+        and sc.start_date <= ${to}
+        and (sc.end_date is null or sc.end_date > ${from})
+    )
     select
       c.id as class_id,
       c.name as class_name,
       c.year_group,
-      case when t.id is null then null
-        else t.first_name || ' ' || t.last_name end as teacher_name,
+      t.first_name as teacher_first_name,
+      t.last_name as teacher_last_name,
+      t.display_name as teacher_display_name,
       c.active,
       st.students::int as students,
       coalesce(p.positive, 0)::int as positive,
@@ -195,11 +214,7 @@ export async function getProgressOverview(
     from classes c
     left join staff t on t.id = c.teacher_id
     left join lateral (
-      select count(distinct sc.student_id) as students
-      from student_classes sc
-      where sc.class_id = c.id
-        and sc.start_date <= ${to}
-        and (sc.end_date is null or sc.end_date > ${from})
+      select count(*) as students from roster r where r.class_id = c.id
     ) st on true
     left join lateral (
       select
@@ -228,10 +243,7 @@ export async function getProgressOverview(
       where sg.class_id = c.id
         and sg.assessed_on between ${from} and ${to}
         and sg.student_id in (
-          select sc.student_id from student_classes sc
-          where sc.class_id = c.id
-            and sc.start_date <= ${to}
-            and (sc.end_date is null or sc.end_date > ${from})
+          select r.student_id from roster r where r.class_id = c.id
         )
     ) g on true
     left join lateral (
@@ -250,8 +262,28 @@ export async function getProgressOverview(
     ) l on true
     where c.academic_year_id = ${yearId}
   `)
+  const overview: ProgressOverviewRow[] = [...rows].map(
+    ({
+      teacher_first_name,
+      teacher_last_name,
+      teacher_display_name,
+      last_entry_at,
+      ...row
+    }) => ({
+      ...row,
+      teacher:
+        teacher_first_name === null || teacher_last_name === null
+          ? null
+          : {
+              first_name: teacher_first_name,
+              last_name: teacher_last_name,
+              display_name: teacher_display_name,
+            },
+      last_entry_at: last_entry_at ? toIsoTimestamp(last_entry_at) : null,
+    }),
+  )
   return sortClasses(
-    [...rows].map((row) => ({
+    overview.map((row) => ({
       name: row.class_name,
       year_group: row.year_group,
       row,

@@ -20,7 +20,7 @@ function row(overrides: Partial<ProgressOverviewRow>): ProgressOverviewRow {
     class_id: 'a',
     class_name: 'Alpha',
     year_group: 'Year 1',
-    teacher_name: 'Tom Teacher',
+    teacher: { first_name: 'Tom', last_name: 'Teacher', display_name: null },
     active: true,
     students: 2,
     positive: 5,
@@ -47,12 +47,29 @@ describe('OverviewTable', () => {
     expect(cells.getByText(/5 Dec 2026|05\/12\/2026|Dec/)).toBeTruthy()
   })
 
+  it('prefers the teacher’s display name', () => {
+    render(
+      <OverviewTable
+        rows={[
+          row({
+            teacher: {
+              first_name: 'Thomas',
+              last_name: 'Teacher',
+              display_name: 'Mr T',
+            },
+          }),
+        ]}
+      />,
+    )
+    expect(screen.getByText('Mr T')).toBeTruthy()
+  })
+
   it('shows dashes for a class with nothing recorded', () => {
     render(
       <OverviewTable
         rows={[
           row({
-            teacher_name: null,
+            teacher: null,
             active: false,
             students: 0,
             homework_set: 0,

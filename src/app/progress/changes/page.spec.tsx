@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireRouteAccess } from '@/auth/require'
 import {
-  getAcademicYears,
   getAllStaff,
   getBehaviourCategories,
-  getClassesByAcademicYear,
+  getClassOptionsAllYears,
   getProgressChanges,
   getProgressSkills,
+  getStudentSummaries,
   type ProgressChange,
 } from '@/db'
 
@@ -16,12 +16,12 @@ import ProgressChangesPage from './page'
 
 vi.mock('@/auth/require', () => ({ requireRouteAccess: vi.fn() }))
 vi.mock('@/db', () => ({
-  getAcademicYears: vi.fn(),
   getAllStaff: vi.fn(),
   getBehaviourCategories: vi.fn(),
-  getClassesByAcademicYear: vi.fn(),
+  getClassOptionsAllYears: vi.fn(),
   getProgressChanges: vi.fn(),
   getProgressSkills: vi.fn(),
+  getStudentSummaries: vi.fn(),
 }))
 vi.mock('next/link', () => ({
   default: ({
@@ -60,13 +60,13 @@ beforeEach(() => {
     name: null,
     email: '',
   })
-  vi.mocked(getAcademicYears).mockResolvedValue([
-    { id: 'y1', code: '2026-27' },
-    { id: 'y0', code: '2025-26' },
+  vi.mocked(getClassOptionsAllYears).mockResolvedValue([
+    { id: 'c1', name: 'Class y1', year_group: 'Year 1', year_code: '2026-27' },
+    { id: 'c0', name: 'Class y0', year_group: 'Year 1', year_code: '2025-26' },
+  ])
+  vi.mocked(getStudentSummaries).mockResolvedValue([
+    { id: ID, first_name: 'Eleni', last_name: 'P', student_classes: [] },
   ] as never)
-  vi.mocked(getClassesByAcademicYear).mockImplementation(
-    async (year) => [{ id: `c-${year}`, name: `Class ${year}` }] as never,
-  )
   vi.mocked(getAllStaff).mockResolvedValue([
     { id: ID, first_name: 'Tom', last_name: 'Teacher' },
   ] as never)
@@ -83,6 +83,7 @@ describe('ProgressChangesPage', () => {
       await ProgressChangesPage({
         searchParams: Promise.resolve({
           by: ID,
+          student: ID,
           type: 'behaviour_category',
           action: 'create',
           page: '2',
@@ -93,6 +94,7 @@ describe('ProgressChangesPage', () => {
     expect(getProgressChanges).toHaveBeenCalledWith({
       staffId: ID,
       classId: undefined,
+      studentId: ID,
       entity: 'behaviour_category',
       action: 'create',
       from: undefined,
@@ -102,7 +104,7 @@ describe('ProgressChangesPage', () => {
     })
     expect(screen.getAllByText('Behaviour category').length).toBeGreaterThan(50)
     expect(screen.getByText('Older →').getAttribute('href')).toBe(
-      `?by=${ID}&type=behaviour_category&action=create&page=3`,
+      `?by=${ID}&student=${ID}&type=behaviour_category&action=create&page=3`,
     )
     expect(
       screen.getByRole('option', { name: 'Class y0 (2025-26)' }),

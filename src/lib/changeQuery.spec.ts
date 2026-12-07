@@ -10,6 +10,7 @@ describe('parseChangeQuery', () => {
       parseChangeQuery({
         by: ID,
         class: ID,
+        student: ID,
         type: 'behaviour_category',
         action: 'delete',
         from: '2026-10-01',
@@ -19,6 +20,7 @@ describe('parseChangeQuery', () => {
     ).toEqual({
       staffId: ID,
       classId: ID,
+      studentId: ID,
       entity: 'behaviour_category',
       action: 'delete',
       from: '2026-10-01',
@@ -32,6 +34,7 @@ describe('parseChangeQuery', () => {
       parseChangeQuery({
         by: 'x',
         class: "1' or 1=1",
+        student: 'x',
         type: 'students',
         action: 'drop',
         from: 'yesterday',
@@ -41,6 +44,7 @@ describe('parseChangeQuery', () => {
     ).toEqual({
       staffId: undefined,
       classId: undefined,
+      studentId: undefined,
       entity: undefined,
       action: undefined,
       from: undefined,

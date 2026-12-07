@@ -4,6 +4,7 @@ import {
   and,
   asc,
   countDistinct,
+  desc,
   eq,
   gte,
   inArray,
@@ -227,6 +228,44 @@ export async function getClassesByAcademicYear(
     where: eq(classes.academicYearId, yearId),
   })
   return sortClasses(toSnake(rows.map(withYearCode)))
+}
+
+export type ClassYearOption = {
+  id: string
+  name: string
+  year_group: string
+  /** The class's academic year code, e.g. 2026-27. */
+  year_code: string
+}
+
+/**
+ * Every class of every year as a short list for a filter: newest year first,
+ * each year in school order. Light on purpose (no teacher or student counts).
+ */
+export async function getClassOptionsAllYears(): Promise<ClassYearOption[]> {
+  const rows = await db
+    .select({
+      id: classes.id,
+      name: classes.name,
+      year_group: classes.yearGroup,
+      year_code: academicYears.code,
+      year_start: academicYears.startDate,
+    })
+    .from(classes)
+    .innerJoin(academicYears, eq(academicYears.id, classes.academicYearId))
+    .orderBy(desc(academicYears.startDate))
+  const byYear = new Map<string, typeof rows>()
+  for (const row of rows) {
+    byYear.set(row.year_start, [...(byYear.get(row.year_start) ?? []), row])
+  }
+  return [...byYear.values()].flatMap((year) =>
+    sortClasses(year).map(({ id, name, year_group, year_code }) => ({
+      id,
+      name,
+      year_group,
+      year_code,
+    })),
+  )
 }
 
 export async function getClassById(

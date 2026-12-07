@@ -13,6 +13,7 @@ import {
   getClassEmailRosters,
   getClassesByAcademicYear,
   getClassesByTeacher,
+  getClassOptionsAllYears,
   getClassWithStudents,
   getEnrolmentsForClass,
   getEnrolmentsInRange,
@@ -35,6 +36,23 @@ beforeAll(async () => {
   })
 })
 afterAll(resetDatabase)
+
+describe('getClassOptionsAllYears', () => {
+  it('lists every class with its year code, newest year first', async () => {
+    const options = await getClassOptionsAllYears()
+    const current = options.filter((o) => o.year_code === '2026-27')
+    expect(current.map((o) => o.name)).toEqual(['Alpha', 'Beta', 'Gamma'])
+    expect(options[0]).toEqual({
+      id: expect.any(String),
+      name: expect.any(String),
+      year_group: expect.any(String),
+      year_code: '2026-27',
+    })
+    expect(options.map((o) => o.id)).toEqual(
+      expect.arrayContaining(Object.values(SEED.classes)),
+    )
+  })
+})
 
 describe('class lists', () => {
   it('lists the current year’s active classes with teacher and year code', async () => {

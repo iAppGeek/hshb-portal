@@ -3,11 +3,12 @@
  * that isn't a known entity, action, id or date.
  */
 import { PROGRESS_ENTITIES } from './progress'
-import { isUuid } from './uuid'
+import { queryDate, queryId, queryPage } from './queryParams'
 
 export type ChangeQuery = {
   by?: string
   class?: string
+  student?: string
   type?: string
   action?: string
   from?: string
@@ -18,6 +19,7 @@ export type ChangeQuery = {
 export type ParsedChangeQuery = {
   staffId?: string
   classId?: string
+  studentId?: string
   entity?: string
   action?: 'create' | 'update' | 'delete'
   from?: string
@@ -25,28 +27,23 @@ export type ParsedChangeQuery = {
   page: number
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const ACTIONS = ['create', 'update', 'delete'] as const
 
 export function parseChangeQuery(query: ChangeQuery): ParsedChangeQuery {
-  const id = (v?: string): string | undefined =>
-    v && isUuid(v) ? v : undefined
-  const date = (v?: string): string | undefined =>
-    v && ISO_DATE.test(v) ? v : undefined
   const entity = (Object.values(PROGRESS_ENTITIES) as string[]).includes(
     query.type ?? '',
   )
     ? query.type
     : undefined
   const action = ACTIONS.find((a) => a === query.action)
-  const page = Number.parseInt(query.page ?? '1', 10)
   return {
-    staffId: id(query.by),
-    classId: id(query.class),
+    staffId: queryId(query.by),
+    classId: queryId(query.class),
+    studentId: queryId(query.student),
     entity,
     action,
-    from: date(query.from),
-    to: date(query.to),
-    page: Number.isFinite(page) && page > 0 ? page : 1,
+    from: queryDate(query.from),
+    to: queryDate(query.to),
+    page: queryPage(query.page),
   }
 }

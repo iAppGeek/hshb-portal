@@ -3,12 +3,12 @@ import Link from 'next/link'
 
 import { requireRouteAccess } from '@/auth/require'
 import {
-  getAcademicYears,
   getAllStaff,
   getBehaviourCategories,
-  getClassesByAcademicYear,
+  getClassOptionsAllYears,
   getProgressChanges,
   getProgressSkills,
+  getStudentSummaries,
 } from '@/db'
 import { parseChangeQuery, type ChangeQuery } from '@/lib/changeQuery'
 import { feedPageHref } from '@/lib/feedQuery'
@@ -30,28 +30,30 @@ export default async function ProgressChangesPage({
   await requireRouteAccess('/progress/changes')
   const query = await searchParams
   const filter = parseChangeQuery(query)
-  const [changes, staff, years, categories, skills] = await Promise.all([
-    getProgressChanges({
-      staffId: filter.staffId,
-      classId: filter.classId,
-      entity: filter.entity,
-      action: filter.action,
-      from: filter.from,
-      to: filter.to,
-      limit: PAGE_SIZE + 1,
-      offset: (filter.page - 1) * PAGE_SIZE,
-    }),
-    getAllStaff(),
-    getAcademicYears(),
-    getBehaviourCategories(),
-    getProgressSkills(),
-  ])
-  const classesByYear = await Promise.all(
-    years.map((y) => getClassesByAcademicYear(y.id)),
-  )
-  const classes = classesByYear.flatMap((list, i) =>
-    list.map((c) => ({ id: c.id, name: c.name, year: years[i].code })),
-  )
+  const [changes, staff, classOptions, students, categories, skills] =
+    await Promise.all([
+      getProgressChanges({
+        staffId: filter.staffId,
+        classId: filter.classId,
+        studentId: filter.studentId,
+        entity: filter.entity,
+        action: filter.action,
+        from: filter.from,
+        to: filter.to,
+        limit: PAGE_SIZE + 1,
+        offset: (filter.page - 1) * PAGE_SIZE,
+      }),
+      getAllStaff(),
+      getClassOptionsAllYears(),
+      getStudentSummaries(),
+      getBehaviourCategories(),
+      getProgressSkills(),
+    ])
+  const classes = classOptions.map((c) => ({
+    id: c.id,
+    name: c.name,
+    year: c.year_code,
+  }))
   const names = Object.fromEntries([
     ...categories.map((c) => [c.id, c.name]),
     ...skills.map((s) => [s.id, s.name]),
@@ -66,7 +68,12 @@ export default async function ProgressChangesPage({
         backLabel="Progress"
       />
       <div className="space-y-4">
-        <ChangeFilters values={query} staff={staff} classes={classes} />
+        <ChangeFilters
+          values={query}
+          staff={staff}
+          classes={classes}
+          students={students}
+        />
         <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200">
           <ChangeList changes={changes.slice(0, PAGE_SIZE)} names={names} />
           {(filter.page > 1 || changes.length > PAGE_SIZE) && (

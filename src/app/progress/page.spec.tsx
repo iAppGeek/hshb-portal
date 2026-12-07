@@ -61,7 +61,7 @@ function overviewRow(name: string): ProgressOverviewRow {
     class_id: name.toLowerCase(),
     class_name: name,
     year_group: 'Year 1',
-    teacher_name: 'Tom Teacher',
+    teacher: { first_name: 'Tom', last_name: 'Teacher', display_name: null },
     active: true,
     students: 2,
     positive: 3,

@@ -195,8 +195,15 @@ describe('getProgressOverview', () => {
       // Alice has a grade, Bob does not.
       graded_percent: 50,
     })
-    expect(alpha?.teacher_name).toEqual(expect.any(String))
-    expect(typeof alpha?.last_entry_at).toBe('string')
+    expect(alpha?.teacher).toEqual({
+      first_name: 'Tom',
+      last_name: 'Teacher',
+      display_name: null,
+    })
+    // The ISO form every other timestamp in the app has.
+    expect(alpha?.last_entry_at).toMatch(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,
+    )
   })
 
   it('keeps to the period', async () => {

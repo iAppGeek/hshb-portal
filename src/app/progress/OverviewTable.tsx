@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import type { ProgressOverviewRow } from '@/db'
 import { formatDateTimeInSchoolTz } from '@/lib/datetime'
+import { personName } from '@/lib/format'
 
 import EmptyState from '../_components/EmptyState'
 
@@ -50,7 +51,7 @@ export default function OverviewTable({
                 )}
               </td>
               <td className="px-4 py-3 text-gray-700">
-                {row.teacher_name ?? '—'}
+                {personName(row.teacher)}
               </td>
               <td className="px-4 py-3 text-right text-gray-700">
                 {row.students}

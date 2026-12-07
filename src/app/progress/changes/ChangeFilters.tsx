@@ -3,6 +3,7 @@ import { PROGRESS_ENTITY_LABELS } from '@/lib/progress'
 export type ChangeFilterValues = {
   by?: string
   class?: string
+  student?: string
   type?: string
   action?: string
   from?: string
@@ -24,10 +25,12 @@ export default function ChangeFilters({
   values,
   staff,
   classes,
+  students,
 }: {
   values: ChangeFilterValues
   staff: { id: string; first_name: string; last_name: string }[]
   classes: { id: string; name: string; year: string }[]
+  students: { id: string; first_name: string; last_name: string }[]
 }): React.ReactElement {
   return (
     <form
@@ -61,6 +64,21 @@ export default function ChangeFilters({
           {classes.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({c.year})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>
+        Student
+        <select
+          name="student"
+          defaultValue={values.student ?? ''}
+          className={selectClass}
+        >
+          <option value="">Everyone</option>
+          {students.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.last_name}, {s.first_name}
             </option>
           ))}
         </select>
