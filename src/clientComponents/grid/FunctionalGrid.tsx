@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-table'
 import type { ReactElement } from 'react'
 
+import { formStyles } from '@/components/form'
 import EmptyRow from '@/components/grid/EmptyRow'
 import ResultCount from '@/components/grid/ResultCount'
 import StackedRow from '@/components/grid/StackedRow'
@@ -179,7 +180,7 @@ export default function FunctionalGrid<T extends RowData>({
             if (!id) return
             table.setSorting([{ id, desc: direction === 'desc' }])
           }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none sm:hidden"
+          className={`${formStyles.selectBase} sm:hidden`}
         >
           {sortableColumns.map((column) => {
             const header =

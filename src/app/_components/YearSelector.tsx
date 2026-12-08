@@ -2,6 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 
+import { formStyles } from '@/components/form'
+
 export type YearSelectorYear = { id: string; code: string }
 
 type Props = {
@@ -31,7 +33,7 @@ export default function YearSelector({
       aria-label="Academic year"
       value={value}
       onChange={handleChange}
-      className="block rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+      className={formStyles.selectBase}
     >
       {years.map((y) => (
         <option key={y.id} value={y.id}>

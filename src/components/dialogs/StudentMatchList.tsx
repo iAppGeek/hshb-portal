@@ -99,7 +99,7 @@ export default function StudentMatchList({
             aria-label="Possible matches"
             value={value.studentId}
             onChange={(e) => select(e.target.value)}
-            className={formStyles.input}
+            className={formStyles.select}
           >
             {candidates.map((m) => (
               <option key={m.id} value={m.id}>

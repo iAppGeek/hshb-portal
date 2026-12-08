@@ -134,7 +134,7 @@ export default function ClassMigrationForm({
             id="source_class_select"
             value={sourceClassId ?? ''}
             onChange={handleSourceChange}
-            className={formStyles.input}
+            className={formStyles.select}
           >
             <option value="">Select a class…</option>
             {classes.map((c) => (
@@ -193,7 +193,7 @@ export default function ClassMigrationForm({
                       <select
                         name={`action_${s.id}`}
                         defaultValue={createNewClass ? 'move' : 'none'}
-                        className="rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                        className={formStyles.selectCompact}
                       >
                         {createNewClass && (
                           <option value="move">{ACTION_LABELS.move}</option>
