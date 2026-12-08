@@ -3,6 +3,8 @@
 import { useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 
+import { formStyles } from '@/components/form'
+
 type Props = {
   /** 'year', a review period id, or 'custom'. */
   value: string
@@ -55,7 +57,7 @@ export default function PeriodPicker({
             setChoice(e.target.value)
             if (e.target.value !== 'custom') go({ period: e.target.value })
           }}
-          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm"
+          className={formStyles.selectBase}
         >
           <option value="year">This year so far</option>
           {periods.map((p) => (

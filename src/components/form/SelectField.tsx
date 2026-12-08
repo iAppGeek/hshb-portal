@@ -2,10 +2,10 @@ import FieldError from './FieldError'
 import type { FieldBase } from './TextField'
 import {
   hint as hintClass,
-  input,
   inputInvalid,
   label,
   requiredMark,
+  select as selectClass,
 } from './styles'
 
 type Props = FieldBase & {
@@ -53,7 +53,7 @@ export default function SelectField({
           : { defaultValue: defaultValue ?? '' })}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`${input}${error ? ` ${inputInvalid}` : ''}`}
+        className={`${selectClass}${error ? ` ${inputInvalid}` : ''}`}
       >
         {/* Disabled when required, so the placeholder can't be picked back. */}
         {placeholder !== undefined && (

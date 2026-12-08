@@ -1,3 +1,4 @@
+import { formStyles } from '@/components/form'
 import { ENTRY_ENTITIES, ENTRY_LABELS } from '@/lib/progress'
 
 type Option = { id: string; first_name: string; last_name: string }
@@ -11,8 +12,7 @@ export type FeedFilterValues = {
   by?: string
 }
 
-const selectClass =
-  'mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm'
+const selectClass = formStyles.select
 const labelClass = 'text-xs font-medium tracking-wide text-gray-500 uppercase'
 
 /**

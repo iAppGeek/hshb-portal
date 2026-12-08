@@ -1,3 +1,4 @@
+import { formStyles } from '@/components/form'
 import { PROGRESS_ENTITY_LABELS } from '@/lib/progress'
 
 export type ChangeFilterValues = {
@@ -10,8 +11,7 @@ export type ChangeFilterValues = {
   to?: string
 }
 
-const selectClass =
-  'mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm'
+const selectClass = formStyles.select
 const labelClass = 'text-xs font-medium tracking-wide text-gray-500 uppercase'
 
 const ACTIONS = [

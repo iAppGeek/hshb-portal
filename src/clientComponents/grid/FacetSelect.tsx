@@ -2,6 +2,8 @@
 
 import type { ReactElement } from 'react'
 
+import { formStyles } from '@/components/form'
+
 type Option = { value: string; label: string }
 
 type Props = {
@@ -25,7 +27,7 @@ export default function FacetSelect({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+      className={formStyles.selectBase}
     >
       <option value="">{placeholderOption}</option>
       {options.map((option) => (
