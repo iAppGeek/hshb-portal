@@ -1000,3 +1000,55 @@ School websites simply link to these addresses. Schools also tell parents to con
 
 - The move to the new platform is a new app anyway, so staff re-install the PWA and re-allow notifications once, whichever address is kept.
 - Using the standard address from the start avoids a special case.
+
+### 12.12 A £0 stack for up to 5 schools
+
+**Goal:** no running costs until there are paying schools. Domain names (~£10–15 per year each) are the only unavoidable cost.
+
+**This changes the API hosting from containers (§5.3) to Cloudflare Workers.** Containers always have a minimum running cost, and no UK container platform is free without cold starts. Workers run across Cloudflare's network with no servers and no cold starts, and are free up to the limits below.
+
+- Write the API with **Hono**, which runs both on Workers and on Node.
+- If you later need containers, the same code moves across.
+
+| Need | Free service | Free limit (verify before relying on it) | Fits 5 schools? |
+| --- | --- | --- | --- |
+| API | **Cloudflare Workers** (Hono) | 100,000 requests/day; **10 ms CPU per request**; 128 MB memory; 50 subrequests | Yes for supplementary schools. A full secondary uses ~50k requests/day on its own. |
+| Database connection from Workers | Neon serverless driver (WebSocket pool) directly, or Hyperdrive | Hyperdrive Free: **100,000 queries/day**, which 5 busy schools could exceed. Use Neon's driver to avoid that limit. | Yes |
+| Database | **Neon Free**, London | 100 projects; **1 GB** and 100 CU-hours per project per month; scale to zero; 6-hour restore window; 10 branches per project | Yes for supplementary schools. A secondary passes 1 GB within months. |
+| Preview database per pull request | Neon branches | 10 per project | Yes |
+| Staff / parent / trust / admin front ends | **Cloudflare static assets (Workers/Pages)** | Static requests free and unmetered | Yes. Netlify Free (300 credits/month) counts page views, so it is tighter. |
+| DNS, CDN, WAF, TLS, bot checks | Cloudflare Free (Turnstile is already used) | — | Yes. Workers custom domains need the domain's DNS on Cloudflare. |
+| Scheduled jobs | Workers Cron Triggers (+ Queues if on the free plan: check) | — | Yes. Nightly backups, data exports, metrics collection. |
+| Backups | GitHub Action or Cron → encrypted `pg_dump` → **Cloudflare R2** | 10 GB free | Yes |
+| Infrastructure code state | OpenTofu with an **R2** backend | as above | Yes |
+| Errors | **Sentry Developer**, EU (Frankfurt) data region | 5k errors/month, 1 user | Yes |
+| Metrics, logs, traces, dashboards, alerts | **Grafana Cloud Free** (EU region) via OpenTelemetry | 10k series; 50 GB logs; 50 GB traces; 14-day retention | Yes |
+| Worker logs | Cloudflare Workers Logs / analytics | Free tier with short retention (check) | Yes |
+| Database metrics | Neon console. Neon's metric export is a paid feature (check), so add a Cron Worker that reads `pg_stat_*` and pushes to Grafana. | — | Yes |
+| Uptime checks | Grafana synthetic monitoring free allowance, or UptimeRobot Free | — | Yes |
+| Email (invites, resets) | **Resend Free** | 3,000/month, **100/day** | Yes for small schools. A secondary's parent invite wave would exceed it. |
+| Staff sign-in | Microsoft Entra multi-tenant app; Google OAuth | Free | Yes |
+| Parent sign-in | Built in (e.g. Better Auth) | Free | Yes |
+| CI/CD | GitHub Actions | Free org: $12 of compute/month (~1,500 Linux minutes); **unlimited for public repos** | Tight with E2E on a private repo |
+| Branch protection / required checks | GitHub | **Private repos need GitHub Team (~$4/user/month);** free for public repos | Decision needed |
+
+**What "free" doesn't give you:**
+
+- **No SLAs.** Free tiers are best effort.
+  - Neon's recovery from a data-centre loss (1–10 min) still applies.
+  - Cloudflare's network is multi-data-centre by design.
+- **Where Workers run:** in the Cloudflare location receiving the request (UK users → UK locations). A UK-only guarantee needs Cloudflare Enterprise. Data at rest stays in Neon London.
+  - State both in the DPA.
+- **10 ms CPU per request:**
+  - Keep work in SQL and keep responses paginated.
+  - Heavy reports and exports move to the paid tier or background jobs.
+
+**Upgrade triggers:** pay only when a limit is reached, which should coincide with paying schools.
+
+| Trigger | Upgrade | Approx. cost |
+| --- | --- | --- |
+| >100k requests/day, or CPU limits hit | Workers Paid | ~£4/month + usage |
+| A school's data passes 1 GB, or it needs longer restores | That school's Neon project → Launch | ~£14/month for a secondary (§12.10) |
+| Monitoring past free limits | Grafana Pro / Sentry Team | ~£15 / ~£21 per month |
+| Email past 100/day | Resend Pro | ~£16/month |
+| More than one maintainer, or private repo protection | GitHub Team | ~£3 per user/month |
