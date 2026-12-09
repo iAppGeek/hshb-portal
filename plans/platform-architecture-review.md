@@ -813,3 +813,70 @@ Assumptions:
 - **Container Apps / Cloud Run bill per replica-second**, so scaling down saves money directly with nothing to manage. Kubernetes is not worth it for a solo developer at this scale.
 
 **Scale of saving:** the app tier is already the small part of the bill, at ~£40–75 per month for the API. The databases dominate. Autoscaling's main value is **handling the 08:45 spike without paying for peak capacity all day**, rather than large savings.
+
+### 12.8 Staying up: outages of 10 minutes at most, with recovery in another data centre
+
+**Revised target from review:**
+
+- **Availability:** an outage lasts **≤ 10 minutes**, and the portal can be brought up in another data centre.
+- **Data loss:** daily backups are enough. Data-loss events (bad migration, admin mistake) are handled by restoring from backup and by undo tooling in the app (§12.1).
+
+#### How Supabase handles failure today
+
+| Failure | What happens on Supabase (Pro/Team) | Meets ≤ 10 min? |
+| --- | --- | --- |
+| Database process crash | Restarted automatically on the same instance | Usually |
+| Instance or host failure | Supabase recovers the instance. Recovery time is not committed. | Not guaranteed |
+| **Availability-zone (data-centre) outage** | Each project is a **single instance in one zone**. Supabase's status history shows zone outages taking down every project in that zone until the zone recovers. Your option is restoring a backup into a new project, if the dashboard allows it at the time. | **No** |
+| Region outage | As above, into another region (Supabase has no second UK region) | No |
+| SLA | **99.9% SLA on Enterprise only.** Pro/Team have none. | — |
+| Read replicas | Read-only. No documented promotion to primary. | — |
+| **Multigres (HA)** | 3 nodes across zones, automatic failover in seconds. **Alpha**, single-region, not all features supported. | **Yes, once generally available** |
+
+**Conclusion:** Supabase does not currently *ensure* a ≤ 10-minute recovery from a data-centre outage on the plans you would use. It is fine for supplementary schools, which use the portal once or twice a week. For school and trust plans, use a database with failover across zones until Multigres is generally available.
+
+**Switching is cheap.** The app already treats Supabase as plain Postgres: Drizzle + postgres.js, with no Supabase Auth, Data API, Storage or Realtime (see README "Database"). Moving to another provider is a connection string, the migration runner, and a `pg_dump`/restore per school.
+
+#### Databases that meet ≤ 10 minutes
+
+| Option (London / UK) | How it survives a data-centre loss | Failover time | Cost model | Fit |
+| --- | --- | --- | --- | --- |
+| **Neon** (AWS London, GA) | Storage replicated across zones. Compute is stateless and is **rescheduled to a healthy zone**. No standby to pay for. Cross-zone hot-standby compute is on their roadmap. | **1–10 min** (Neon's docs) | Per compute-hour + storage. **Scales to zero when idle.** Many databases per project. | **Closest to the current model.** Cheap per-school databases. Ideal for supplementary schools (idle most of the week). Check SLA terms (cover compute endpoints only) and run a failover test. |
+| **Azure Database for PostgreSQL**, zone-redundant HA (UK South) | Synchronous standby in another zone, automatic failover, zero data loss | **60–120 s** (Microsoft's docs) | Standby doubles compute (§9.2) | **Strongest guarantee.** Use "cells": one HA server hosting ~25 school databases ≈ **£6–7 per school** on 1-yr reserved. UK West available for region loss. |
+| **AWS RDS Multi-AZ** (London) | Synchronous standby in another zone, automatic failover | Typically 60–120 s | Standby doubles compute | Same as Azure. Easiest move from Supabase (same AWS region). Region DR goes to Ireland. |
+| Google Cloud SQL HA (London) | Regional HA | ~1 min | HA doubles compute | Equivalent; fewer advantages here (§9.5) |
+
+A cell costs about the same as one project per school, and gets failover for every school on it:
+
+| Approach | Per-school DB cost | ≤ 10 min failover |
+| --- | --- | --- |
+| Supabase, one Small project per school | ~£12 | No |
+| Azure/AWS HA server, ~25 schools per cell | **~£6–10** | **Yes (1–2 min)** |
+| Neon, one database per school | Usage-based, lowest for low-use schools | Yes (1–10 min) |
+
+The same HA cell model would also work on Neon, Azure or AWS.
+
+#### The rest of the stack must not become the weak point
+
+| Component | Requirement for ≤ 10 min |
+| --- | --- |
+| API / worker containers | ≥ 2 replicas in different zones (§12.7) |
+| Static front ends | CDN (Cloudflare/Netlify) is multi-region by default |
+| DNS / CDN / WAF | Cloudflare in front, with health checks |
+| Identity broker | Multi-region provider. Existing sessions keep working during a short outage. |
+| Region-wide outage (rare) | **Not covered by the 10-minute target at this budget.** Runbook: restore last night's backups into the second region (UK West or Ireland), deploy the same images, switch DNS. ~1 hour for small databases. Rehearse once a year. |
+
+#### Recommendation by plan
+
+| Plan | Database | Failover |
+| --- | --- | --- |
+| **Supplementary** (incl. free) | Shared Supabase project (as today), **or Neon** | Supabase: best effort. Neon: 1–10 min. |
+| **School** | **HA cell** (Azure zone-redundant or AWS Multi-AZ, ~25 schools per server) **or Neon** | 1–2 min (HA cell) / 1–10 min (Neon) |
+| **Trust / Enterprise** | Dedicated HA server, optional replica in a second region | 1–2 min, plus region DR |
+
+**Next step:** a one-week spike.
+
+1. Load one school's data into **Neon London** and into an **Azure zone-redundant HA** server (and/or AWS Multi-AZ).
+2. Trigger a forced failover on each and time the outage the portal actually experiences.
+3. Compare the bills.
+4. Re-check Supabase Multigres status at the same time; if it is generally available, it may remove the need to move.
