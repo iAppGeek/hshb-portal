@@ -911,3 +911,66 @@ The same HA cell model would also work on Neon, Azure or AWS.
 | Local dev, integration tests, E2E | Can keep using the Supabase CLI's local Postgres (`npm run supabase:start`, `.github/workflows/e2e.yml`). It's plain Postgres, so tests stay valid. |
 | `src/db/data-api.int.spec.ts`, RLS notes | Still pass locally. On Neon there is no Supabase Data API to lock out, so update README/AGENTS wording. RLS with no policies is harmless and can stay. |
 | Netlify functions in us-east-1 | **Unchanged and still the bigger latency/data-location issue** (§4.2 Q8), whichever database host is used |
+
+### 12.10 Is Neon the right database from free up to 100 schools?
+
+**Neon vs Lakebase:**
+
+- **Neon** (neon.com) is the standalone serverless Postgres service; Databricks bought it in 2025.
+- **Databricks Lakebase** is Databricks' own Postgres product built on Neon's technology, sold inside the Databricks platform.
+- Use **Neon directly.** Lakebase only makes sense for a business already running on Databricks.
+
+**Neon at each stage:**
+
+| Stage | Neon fit | Notes |
+| --- | --- | --- |
+| Free / 1 school | **Good** | Better than Supabase Free (§12.9) |
+| Supplementary schools (any number) | **Very good** | Used a few hours a week. Scale-to-zero means paying only for those hours, ~£1–2 per school per month. |
+| 1–20 secondary schools | **Good** | No fixed server cost, so it's cheaper than an HA server at this size |
+| 100 secondary schools | **Works technically, but dearer and with weaker guarantees** than Azure/AWS HA servers | See below |
+
+**Neon cost estimate for one secondary school**
+
+Assumptions (rates verified from Neon's pricing page; usage is an estimate to replace with real figures from a pilot):
+
+- Launch plan: $0.106 per CU-hour. Scale plan: $0.222 per CU-hour.
+- Storage: $0.35 per GB-month. Restore history: $0.20 per GB-month.
+- Usage: ~0.5 CU through a 10-hour school day, plus evening admin. That is ~150 CU-hours a month, with no compute overnight, at weekends or in holidays.
+
+| Plan | Compute | Storage + history | Per school/month | 100 secondaries |
+| --- | --- | --- | --- | --- |
+| Launch | ~$16 | ~$1.50 | **~£14** | ~£1,400 |
+| Scale (needed for SLA, longer restore, compliance reports) | ~$33 | ~$1.50 | **~£27** | ~£2,700 |
+| Compare: Azure/AWS HA server, ~25 schools each, 1-yr reserved | — | — | **~£6–7** | **~£650–700** |
+
+Neon's per-school cost is driven by **all-day use, which scale-to-zero can't remove.** Azure/AWS reservations make constant use much cheaper.
+
+- **Possible middle way:** put several schools' databases in **one Neon project sharing one compute**, like an HA cell. This lowers the cost.
+- **Its trade-off:** restores and branches are per project, so restoring one school is harder.
+
+**Guarantees compared:**
+
+| | Neon | Azure Flexible Server (zone-redundant HA) / AWS RDS Multi-AZ |
+| --- | --- | --- |
+| Data-centre loss | Compute rescheduled to another zone in **1–10 min**. Cross-zone hot-standby compute is still on the roadmap. | Standby takes over automatically in **1–2 min** |
+| SLA | Covers compute endpoints only | Formal service SLA (check current figures) |
+| Second UK region for DR | No (AWS London only) | Azure yes (UK West). AWS no (Ireland). |
+| Certifications | SOC 2 Type 1 & 2, ISO 27001/27701, GDPR DPA (per Neon's docs; some pages credit Databricks' ISO cover, so verify) | Extensive, and familiar to school procurement |
+| Vendor risk | Recently acquired; free and paid terms have changed several times | Low |
+
+**Is a non-Postgres database worth considering?** No. The code is Postgres throughout: Drizzle schema, SQL aggregates, ~30 database integration test files. Postgres is offered by every provider, so **the database host can be changed later by copying data**, and that portability is itself a major resilience control.
+
+| Alternative | Why not |
+| --- | --- |
+| Azure SQL Database elastic pools | Built for database-per-tenant SaaS and zone-redundant, but it's SQL Server: queries and migrations would need rewriting, and Drizzle's SQL Server support is limited |
+| MySQL / PlanetScale | Rewrite for no gain |
+| Distributed SQL (CockroachDB, YugabyteDB, Aurora DSQL, Spanner) | Built for multi-region active-active. Overkill, costlier, and not fully Postgres-compatible. |
+| NoSQL (DynamoDB, Cosmos DB, Firestore) | A poor fit for relational school data and reporting |
+
+**Recommendation:**
+
+1. **Now:** move the current school to **Neon Free**.
+2. **Supplementary plan:** stay on **Neon** permanently. This is where scale-to-zero pays off.
+3. **School plan, first ~20 secondaries:** use **Neon** on Launch or Scale.
+4. **At ~20–30 secondaries:** compare real Neon bills with an **Azure or AWS HA server** on 1-year reservation. If the saving is worth it, move School and Trust plans there. It's a per-school copy, with no code change.
+5. Keep the code portable: plain Postgres only, with no provider-specific features.
