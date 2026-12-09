@@ -91,16 +91,16 @@ Raise a gate as `docs/plan/gates/G-<n>-<slug>.md`: the question, the options wit
 | D18 | **The Owner merges every PR.** | Owner (G5) |
 | D19 | System email is sent as **`system@oramadigital.dev`**, with the school's contact as reply-to | Owner (G6) |
 | D20 | Card on file at Cloudflare; R2 is used for infrastructure state and backups (spend alerts on) | Owner (G7) |
+| D21 | **Better Auth**. Staff sign-in: invite-only, email + password with breached-password check, TOTP MFA required for admin roles, passkeys optional, no magic link for staff | Owner (G2) |
+| D22 | `orama-digital.com` 301-redirects to `oramadigital.co.uk`. Email locked down with SPF `-all` and DMARC `p=reject`. | Owner (G8) |
 
 ### 2.2 Open gates
 
 | Gate | Question | Needed by | Planner's recommendation |
 | --- | --- | --- | --- |
-| **G2** | Confirm Better Auth, and the first sign-in methods | Phase 4 | Email + password with breached-password check. TOTP MFA required for admins. Passkeys optional. No magic link for staff. |
-| **G8** | What is `orama-digital.com` for? | Phase 3 | 301-redirect it to a company page (`oramadigital.co.uk`). Add email auth records (SPF `-all`, DMARC `p=reject`) so nobody can send mail as it. |
 | **G9** | System email for **production** is `system@oramadigital.dev`, while schools use `.co.uk` addresses | Phase 4 | Accept as decided (D19). Optionally revisit before the first paying school, because recipients and spam filters trust mail more when the sender domain matches the site domain. |
 
-Answered gates G1, G3, G4, G5, G6 and G7 are recorded as D15–D20.
+Answered gates G1–G8 are recorded as D15–D22. G9 stays open by the Owner's choice; revisit before the first paying school.
 
 ---
 
@@ -240,7 +240,7 @@ Each phase lists **tasks** (Planner may split them further), **acceptance criter
 
 ### Phase 4: Walking skeleton application (agents)
 
-**Answer G2 first** (G4 and G6 were decided as D17 and D19).
+Auth decided as D21; provisioning and email as D17 and D19.
 
 | # | Task | Acceptance criteria |
 | --- | --- | --- |
