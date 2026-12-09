@@ -501,3 +501,112 @@ This is worth a direct question to two or three prospective schools or trusts: "
 - [Azure Database for PostgreSQL pricing](https://azure.microsoft.com/en-gb/pricing/details/postgresql/flexible-server/), [Azure Container Apps billing](https://learn.microsoft.com/en-us/azure/container-apps/billing), [Entra External ID pricing](https://learn.microsoft.com/en-gb/entra/external-id/external-identities-pricing)
 - [Amazon RDS for PostgreSQL pricing](https://aws.amazon.com/rds/postgresql/pricing/), [Google Cloud SQL pricing](https://cloud.google.com/sql/pricing)
 - Repository: `plans/update-edge-functions.md` (function region), `src/db/*`, `src/db/schema.ts`, `src/auth/*`, `netlify.toml`
+
+---
+
+## 12. Follow-up decisions (review round 2)
+
+### 12.1 One Supabase project per school, daily backups
+
+**Model:** your company is the Supabase organisation, and each school gets its own project. This removes the "restore rolls back every school" problem from §9.1, because each project restores on its own.
+
+| Line item | $/month | £/month |
+| --- | --- | --- |
+| Pro plan, **once per organisation** (includes $10 compute credit) | 25 | 20 |
+| Small school: **Micro** compute (shared CPU, 1 GB) | 10 | 8 |
+| Secondary school: **Small** compute (2 GB), the minimum to start with | 15 | 12 |
+| Large secondary or trust: **Medium** compute (4 GB), if load tests need it | 60 | 47 |
+| Optional PITR, 7 days, per project | 100 | 79 |
+
+- Each project includes 8 GB of disk and **daily backups kept for 7 days**.
+- **100 secondaries on Small:** ~£1,220 per month, about **£12 per school**, with no PITR.
+- A project inside a paid organisation is always billed. The free tier only allows 2 projects per organisation, so small schools cost ~£8 each rather than £0.
+
+**What daily backups mean in practice:**
+
+- **Up to 24 hours of data can be lost (RPO ≤ 24 h).** If the database fails at 3 pm, everything since last night's backup is gone: that day's statutory registers, incidents and notes.
+- This replaces the earlier target of **RPO under 5 minutes**. That is your call to make. Record it in the SLA and in what you tell schools.
+- **There is no automatic failover.** If the server or its data centre fails, the school is down until Supabase recovers it, and that time is not guaranteed.
+
+**Why restore a database, other than for a bad release?**
+
+| Cause | Example | Would daily backups be enough? |
+| --- | --- | --- |
+| Infrastructure failure | Disk or instance loss, or a provider incident | Only if losing a day of registers is acceptable |
+| Admin mistake | Wrong class migration (`migrateClass`), year-end rollover, bulk delete or merge | Restores lose everyone else's work since the backup. It is better to fix it in the app. |
+| MIS sync error | A bad Wonde/MIS import overwrites contacts or class lists | Same as above |
+| Slow-burning bug | A bug corrupts some data for days before anyone notices | You need the older backups. 7 days may be too short. |
+| Security incident | A compromised admin account or malicious insider deletes data. Ransomware. | You need a copy **outside** the platform's own account |
+| Legal duty | Attendance registers are statutory records. Losing them is a personal-data breach (availability/integrity) that may need reporting to the ICO. | Depends on the loss |
+
+**Recommended low-cost setup, without PITR:**
+
+1. **Make mistakes undoable in the app, so restores are rarely needed.** This follows the existing approach of leavers instead of deletes and Undo on progress:
+   - soft deletes;
+   - before/after values in the audit log;
+   - one "undo this import/migration" per batch job.
+2. **Nightly `pg_dump` of every school** by the worker, to storage in a *different* account with immutable retention, e.g. 35 days. This meets the DfE cyber standard's expectation of a separate backup copy. It also allows one school to be restored without touching Supabase. Cost: pennies per school.
+3. **Offer PITR (+£79 per month) as a paid option** to schools that want "no lost registers".
+4. Test a restore every term.
+
+### 12.2 Parent accounts tied to the school-held email
+
+**Principle:** a parent's access does **not** come from signing up. It comes from a **link between a platform account and the guardian record held by the school.** Only the school can create that link. Nobody can self-register into a school.
+
+**Recommended activation flow** (most secure while still practical):
+
+1. **School triggers the invite** from the guardian record. The email comes from the school's data, never typed by the parent.
+2. **One-time invite link** sent to that email. It must be single-use, valid for 72 hours, high-entropy, and stored only as a hash. It is bound to that guardian record and that email. It is cancelled automatically if the school changes the email.
+3. **Second channel at activation:**
+   - a 6-digit code by SMS to the mobile number held by the school, **or**
+   - a printed or verbally given code, e.g. at admission or parents' evening.
+   This protects against a mistyped email in the MIS, a shared family mailbox, or a hacked mailbox. It is the step that turns "acceptable" into "secure".
+4. **Parent chooses a sign-in method:**
+   - **Local account:** email = the school-held email (fixed, not editable), password checked against known breached passwords. Passkeys optional and encouraged.
+   - **Social (Google / Microsoft / Apple):** allowed **only if the provider returns a *verified* email that exactly matches the school-held email.** The provider's stable user ID (`sub`) is then stored, and later sign-ins match on that ID, not on the email.
+   - **Apple "Hide My Email"** returns a relay address that will never match. Reject it with a clear message suggesting a local account.
+5. **Ongoing rules:**
+   - **No email change in the parents portal.** Only the school changes it. That ends all sessions, unlinks social sign-ins, notifies the old address and sends a fresh invite to the new one.
+   - **Password reset** goes only to the school-held email.
+   - **Step-up MFA** for sensitive actions, e.g. changing contact or medical details, or consent.
+   - The school can **suspend** any parent link instantly, e.g. for court orders, no-contact restrictions or parental-responsibility changes. Access is granted **per guardian–child link**, not per family.
+
+| Option | Security | Verdict |
+| --- | --- | --- |
+| Open sign-up, matched by email | Weak: anyone controlling or spoofing a matching address gets in | **Don't** |
+| One-time invite link only | Acceptable: email possession is proven | OK as a minimum. Many school apps do this. |
+| **Invite link + SMS/printed code** | **Strong: two channels from school-held data** | **Recommended** |
+| Direct account linking done in person by the school | Strongest, but high admin effort | Fallback for disputed or safeguarding cases |
+
+**Decision for you:** two guardians often share one email address. Either require a distinct email per guardian (more secure, clearer audit), or allow one account linked to both guardian records.
+
+**Cost note:** local + social accounts can be built **inside the parents portal** with an open-source library such as Better Auth, using the platform's own tables. That avoids per-user identity fees for ~500k parents. Staff keep the broker for school SSO (§6).
+
+### 12.3 One container pair per school?
+
+**Recommendation: no, not by default.** Separating data does not require separate compute. One school's load or faults can be kept away from others more cheaply.
+
+| | Shared app tier with isolation controls | Container pair per school |
+| --- | --- | --- |
+| Cost at 100 schools | ~£150–250 per month in total | API + web × 2 replicas ≈ £120 per school → **~£12,000 per month** |
+| Deploys per release | 1 (rolled out in rings) | 100. Version drift and 100 sets of logs for one developer to watch. |
+| Data isolation | Separate project/database per school (already planned) | Same |
+| Busy-school isolation | Per-school rate limits, concurrency caps and DB pools (bulkheads); autoscaling | Full |
+| Bad release | **Ring deploys:** test school → pilot schools → everyone, with per-school feature flags and instant rollback | Contained per school, but has to be rolled out 100 times |
+| Peak load | The 08:45 / period-change spike hits **every school at once**, so separate containers don't reduce it | Same spike, just split up |
+
+**Controls that stop one school affecting others in a shared tier:**
+
+- **Separate connection pool per school database**, with a hard cap. A slow or failed database for school A can't use up the connections school B needs.
+- **Per-school rate limits and request-concurrency caps** at the API, so one school's runaway script or report is queued, not everyone's.
+- **Timeouts and circuit breakers per school database.** If a school's database is down, its requests fail fast, and every other school carries on.
+- **Heavy work in the worker** with fair queuing per school: reports, exports, MIS sync, bulk email.
+- **Autoscaling** on concurrent requests, at least 2 replicas across zones.
+
+**Middle ground, if stronger separation is wanted later: "stamps".**
+
+- A stamp is one shared app pool serving a group of ~25–30 schools.
+- A fault is then limited to one group.
+- A **dedicated stamp** can be sold as a premium option to a large school or trust.
+- Same images and configuration, so it adds little work.
+- Start with one stamp and add more past ~30 schools, or when a customer pays for their own.
