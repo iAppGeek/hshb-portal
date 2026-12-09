@@ -1,6 +1,6 @@
 # New Platform: Foundation Implementation Plan
 
-_Version 1 · 9 December 2026. Derived from `plans/platform-architecture-review.md` (the "review"). Copy this file into the new repository as `docs/plan/implementation-plan.md` when it exists._
+_Version 2 · 9 December 2026. Product name: **Scholio** (by Orama Digital). Derived from `plans/platform-architecture-review.md` (the "review"). Copy this file into the new repository as `docs/plan/implementation-plan.md` when it exists._
 
 **Goal of this plan:** one deployable, multi-school-ready platform skeleton that is:
 
@@ -85,25 +85,29 @@ Raise a gate as `docs/plan/gates/G-<n>-<slug>.md`: the question, the options wit
 | D12 | Built-in auth library **Better Auth**. It supports Workers, Postgres/Drizzle, email + password, passkeys, TOTP MFA, organisations and invites. **Confirm at gate G2.** | Planner proposal |
 | D13 | Email: **Resend Free** (100/day) for invites and resets | Review §12.12 |
 | D14 | Starting cost **£0**. Domain names are the only spend. | Owner |
+| D15 | Product name **Scholio** (repo `scholio`, npm scope `@scholio`), "by Orama Digital" | Owner (G1) |
+| D16 | Domains, all registered at **Cloudflare Registrar** (zones already in Cloudflare): `oramadigital.dev` for dev, staging and previews; `oramadigital.co.uk` for production schools (`{school}.oramadigital.co.uk`); `orama-digital.com` reserved (see G8) | Owner (G3) |
+| D17 | New schools are set up **by the Owner**. Short term: a manually run CI workflow (`provision-school`). Long term: a platform admin portal calling the same code. | Owner (G4) |
+| D18 | **The Owner merges every PR.** | Owner (G5) |
+| D19 | System email is sent as **`system@oramadigital.dev`**, with the school's contact as reply-to | Owner (G6) |
+| D20 | Card on file at Cloudflare; R2 is used for infrastructure state and backups (spend alerts on) | Owner (G7) |
 
-### 2.2 Open gates (must be answered before the phase that needs them)
+### 2.2 Open gates
 
 | Gate | Question | Needed by | Planner's recommendation |
 | --- | --- | --- | --- |
-| **G1** | Product name (repo names, npm scope, app title) | Phase 0 | See owner discussion. Use `<product>` until chosen. |
-| **G2** | Confirm Better Auth, and the first sign-in methods: email + password with MFA? Passkeys? Magic link? | Phase 4 | Email + password with breached-password check. TOTP MFA required for admins. Passkeys optional. No magic link for staff. |
-| **G3** | Domains: `oramadigital.dev` for dev, staging and previews, and `oramadigital.co.uk` for production? Is `.co.uk` already registered? | Phase 0 | Yes to both. Register `.co.uk` now. |
-| **G4** | How a new school is provisioned: an infrastructure-as-code entry, or a platform-admin action calling the Neon API at runtime? | Phase 4 | A CI workflow (`provision-school`) run manually, using the Neon API and the migration runner. Its record lives in the control plane, not in infrastructure state. |
-| **G5** | Who merges PRs: always the Owner, or auto-merge when CI is green and the Reviewer approved? | Phase 2 | Owner merges until the end of this plan. |
-| **G6** | Sender address for system email (e.g. `no-reply@mail.<domain>`) and where the support mailbox lives | Phase 4 | `mail.oramadigital.co.uk` for sending, with DMARC set. |
-| **G7** | R2 needs a payment method on file even within the free tier. Acceptable, or store infrastructure state and backups elsewhere? | Phase 0 | Acceptable: a card on file with £0 usage, plus spend alerts. |
+| **G2** | Confirm Better Auth, and the first sign-in methods | Phase 4 | Email + password with breached-password check. TOTP MFA required for admins. Passkeys optional. No magic link for staff. |
+| **G8** | What is `orama-digital.com` for? | Phase 3 | 301-redirect it to a company page (`oramadigital.co.uk`). Add email auth records (SPF `-all`, DMARC `p=reject`) so nobody can send mail as it. |
+| **G9** | System email for **production** is `system@oramadigital.dev`, while schools use `.co.uk` addresses | Phase 4 | Accept as decided (D19). Optionally revisit before the first paying school, because recipients and spam filters trust mail more when the sender domain matches the site domain. |
+
+Answered gates G1, G3, G4, G5, G6 and G7 are recorded as D15–D20.
 
 ---
 
 ## 3. Target repository layout
 
 ```
-<product>/
+scholio/
 ├─ apps/
 │  ├─ api/                 Hono on Workers: routes, middleware (tenant, auth, entitlements, errors), cron jobs
 │  └─ staff-web/           React + Vite + TanStack Router/Query; static build
@@ -165,13 +169,13 @@ Each phase lists **tasks** (Planner may split them further), **acceptance criter
 
 | # | Task (Owner does in console; Planner writes the checklist `docs/runbooks/bootstrap.md`) |
 | --- | --- |
-| 0.1 | Answer **G1, G3, G7**. Register the domains you still need. |
-| 0.2 | **GitHub:** create the organisation and the private repo `<product>`. Require 2FA for the organisation. Turn on Dependabot alerts and secret scanning (whichever is available on the free tier). |
-| 0.3 | **Cloudflare:** create the account and add both domains as zones (change nameservers at the registrar). Enable R2 (G7). Create the R2 bucket `<product>-tofu-state`. Create **scoped API tokens**: one for CI deploys, one for OpenTofu. |
+| 0.1 | Done: name, domains and card decided (D15, D16, D20). Set Cloudflare billing/usage notifications to alert on any spend. |
+| 0.2 | **GitHub:** create the organisation and the private repo `scholio`. Require 2FA for the organisation. Turn on Dependabot alerts and secret scanning (whichever is available on the free tier). |
+| 0.3 | **Cloudflare:** the account and zones already exist (domains registered there). Enable R2 (card on file, D20). Create the R2 bucket `scholio-tofu-state`. Create **scoped API tokens**: one for CI deploys, one for OpenTofu. |
 | 0.4 | **Neon:** create the organisation in London. Create an API key for CI/OpenTofu. |
 | 0.5 | **Grafana Cloud:** create a free stack in an EU region. Create an access-policy token for OTLP ingest and one for OpenTofu. |
 | 0.6 | **Sentry:** create the organisation **in the EU region** (it can't be changed later). Create an auth token for CI. |
-| 0.7 | **Resend:** create an account and verify the sending domain (DNS records added later by OpenTofu). |
+| 0.7 | **Resend:** create an account. Add the sending domain `oramadigital.dev` for `system@oramadigital.dev` (DNS records added by OpenTofu in 3.8). |
 | 0.8 | Add every token to the GitHub org/repo secrets using the names in `docs/runbooks/bootstrap.md`. Keep a **secret inventory** (name, scope, owner, rotation date) with no values. |
 
 **Done when:**
@@ -211,7 +215,7 @@ Each phase lists **tasks** (Planner may split them further), **acceptance criter
 
 - Checks: `ci`, `preview` (E2E) and, for infrastructure PRs, `infra-plan`.
 - Free private repos can't *enforce* this, so the PR template has a checklist and the Reviewer refuses to approve while any check is red.
-- **Gate G5** (who merges).
+- The Owner merges every PR (D18).
 
 **Acceptance criteria:**
 
@@ -236,7 +240,7 @@ Each phase lists **tasks** (Planner may split them further), **acceptance criter
 
 ### Phase 4: Walking skeleton application (agents)
 
-**Answer G2, G4 and G6 first.**
+**Answer G2 first** (G4 and G6 were decided as D17 and D19).
 
 | # | Task | Acceptance criteria |
 | --- | --- | --- |
@@ -248,7 +252,7 @@ Each phase lists **tasks** (Planner may split them further), **acceptance criter
 | 4.6 | RBAC + entitlements middleware: `requirePermission('students.read')`, `requireModule('core')` | Unit tests for the permission matrix. API test: a disabled module returns 403 with a clear error. |
 | 4.7 | API endpoints: `GET /api/v1/health`, `GET /api/v1/tenant` (branding + modules), `GET /api/v1/me`, students CRUD (paginated, keyset), classes list. Every write audited. | OpenAPI doc generated. Typed client used by the front end. Errors follow one shape with a **reference ID**. |
 | 4.8 | staff-web: sign-in, MFA, tenant theming (logo/colours from `/tenant`), dashboard placeholder, students list/detail/create/edit, sign-out, 404/error pages showing the reference ID | Component tests. E2E covers the main flow. Accessibility checks (axe) pass. Works on a 360 px-wide screen. |
-| 4.9 | `tools/provision-school` (G4): create Neon project → migrate → add control-plane rows → add hostname → send first admin invite | Workflow run creates a working new school on staging in one go |
+| 4.9 | `tools/provision-school` (D17, run manually by the Owner as a CI workflow): create Neon project → migrate → add control-plane rows → add hostname → send first admin invite | Workflow run creates a working new school on staging in one go |
 | 4.10 | Platform-admin minimal API (list schools, suspend/unsuspend, toggle module) guarded by `platform_admins` + MFA | Tests prove a school admin can't call it |
 
 ### Phase 5: Monitoring and alerting (agents)
