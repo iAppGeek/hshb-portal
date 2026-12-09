@@ -651,3 +651,49 @@ This is worth a direct question to two or three prospective schools or trusts: "
 - Move `src/db` into a **shared package** that each Next.js app imports directly ("library, not service"). Each app gets its own least-privilege database role; e.g. the parents portal can only read specific views.
 - This works for the staff and trust portals in Phases 1–3.
 - Move to the API service before the parents portal and before MIS/third-party integrations. Then parent-facing code never holds database credentials, and outside systems need a stable REST contract.
+
+### 12.5 Static app calling the API directly (no Next.js server)
+
+**Yes, that is a valid target architecture.** Once all logic lives in the API, the Next.js server layer is optional.
+
+**What the Next.js server layer would still give you:**
+
+| Benefit | Why it matters here | Can a static app get it another way? |
+| --- | --- | --- |
+| Faster first page on weak devices | Pages arrive as HTML; less JavaScript to download and run on old school laptops and Chromebooks | Partly: code-splitting and a small bundle |
+| Fewer round trips on poor school Wi-Fi | A page needing 4–5 API calls makes them server-to-server in the same data centre; the browser makes one request | Add "page-shaped" API endpoints that return everything a screen needs in one call |
+| Tokens never in the browser | Session is an httpOnly cookie on the Next.js server (a "backend-for-frontend") | **Yes:** the API issues the httpOnly session cookie itself (see below) |
+| Server-built printouts and PDFs | e.g. the full attendance report | Build them in the API/worker instead |
+| Reuse of today's code | 54 pages, 144 server-rendered files and 19 server-action files | **No: this is the real cost of going static** |
+
+**What a static app gives you:**
+
+- **~£0 hosting** on Netlify or Cloudflare Pages free tiers; static files are within free limits.
+- **No pupil data passes through Netlify**, so it isn't a data sub-processor (unless it proxies the API, below).
+- **One back end** that must be complete. This suits a future mobile app or third-party integrations.
+- **Simpler offline/PWA:** cache the app shell; this fits `plans/offline-read-only-mode.md`.
+- **Simpler deploys:** front end and API release independently.
+
+**How to do it securely:**
+
+- **Never keep access tokens in JavaScript.** The API runs the sign-in flow and sets a **`Secure`, `HttpOnly`, `SameSite=Lax` session cookie.**
+  - Add CSRF protection on writes, and a strict Content Security Policy.
+  - XSS can then make calls while the page is open, but cannot steal a token to use elsewhere.
+- **Serve the API on the same hostname as the app,** e.g. `school.platform.co.uk/api/*`.
+  - Schools with their own custom domains (`portal.school.org.uk`) would otherwise make the API cookie a blocked third-party cookie.
+  - Do this with a CDN rule: a Netlify proxy rewrite or a Cloudflare route.
+  - Doing this through Netlify puts API traffic back through Netlify, so list it in the DPA. Cloudflare in front of both is the cleaner option.
+- **Read branding from the hostname at start-up**, via one API call (`/api/v1/tenant`) that returns logo, colours and enabled modules.
+
+**Tooling:**
+
+- React + Vite + React Router + TanStack Query, with the API client generated from OpenAPI (§5.3).
+- Or Next.js with `output: 'export'`, which keeps the routing and components but has no server.
+
+**Recommendation:**
+
+| Portal | Recommendation |
+| --- | --- |
+| **Parents portal** (new) | **Static app from day one.** |
+| **Trust portal** (new) | **Static app from day one.** |
+| **Staff portal** | Move to static **module by module** as each module moves onto the API, rather than in one big rewrite. Each converted page swaps a server component for a client component calling the API, which reuses the existing 91 client components. Keep Next.js on Netlify (London region) until the last server page is gone. |
