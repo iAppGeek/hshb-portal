@@ -880,3 +880,34 @@ The same HA cell model would also work on Neon, Azure or AWS.
 2. Trigger a forced failover on each and time the outage the portal actually experiences.
 3. Compare the bills.
 4. Re-check Supabase Multigres status at the same time; if it is generally available, it may remove the need to move.
+
+### 12.9 Moving the current single school from Supabase Free to Neon Free
+
+| | Supabase Free (today) | Neon Free |
+| --- | --- | --- |
+| Cost | £0 | £0 |
+| Database size | 0.5 GB per project | 1 GB per project |
+| Projects | 2 active | 100 |
+| Idle behaviour | **Paused after ~7 days inactive, until resumed by hand.** Risky over school holidays. | **Sleeps after 5 min idle and wakes on the next query** (~a few hundred ms). Never stays paused. |
+| Backups | **None** | 6-hour restore window (no daily backups) |
+| Data-centre outage | Down until the zone recovers | Compute restarts in another zone: 1–10 min |
+| London region | Yes | Yes |
+| Compute allowance | n/a | 100 CU-hours per project per month (ample for weekly use) |
+
+**Verdict:** worth doing. It costs nothing and removes Supabase Free's two real risks: holiday pausing and having no backups. It is also the trial run for the Neon option in §12.8. It is not urgent, and it needs ~1–2 days of work.
+
+**Do this first, whichever host you use:**
+
+- A **nightly `pg_dump` to separate storage**, e.g. a scheduled GitHub Action writing to private storage.
+- Neither free tier gives a week of daily backups.
+
+**What has to change in this repo:**
+
+| Item | Change |
+| --- | --- |
+| Moving the data | `pg_dump --no-owner --no-privileges` from Supabase → restore into Neon London. Switch `DATABASE_URL` in Netlify to Neon's **pooled** connection string (PgBouncer, transaction mode). `prepare: false` in `src/db/client.ts` stays. |
+| Supabase-only roles in migrations | 69 lines across 6 migrations reference Supabase's `anon` / `authenticated` roles (Data API lockdown). Those roles don't exist on Neon, so **replaying the migrations from scratch on Neon fails.** Squash them into a baseline migration for non-Supabase targets, or guard the grants. Agree this before writing code, since `AGENTS.md` forbids editing applied migrations. |
+| Applying migrations to production | `supabase db push --remote` only targets Supabase. Replace it with a small CI step that applies new SQL files with `psql` and records them (`drizzle-kit migrate` is ruled out by `AGENTS.md`). |
+| Local dev, integration tests, E2E | Can keep using the Supabase CLI's local Postgres (`npm run supabase:start`, `.github/workflows/e2e.yml`). It's plain Postgres, so tests stay valid. |
+| `src/db/data-api.int.spec.ts`, RLS notes | Still pass locally. On Neon there is no Supabase Data API to lock out, so update README/AGENTS wording. RLS with no policies is harmless and can stay. |
+| Netlify functions in us-east-1 | **Unchanged and still the bigger latency/data-location issue** (§4.2 Q8), whichever database host is used |
