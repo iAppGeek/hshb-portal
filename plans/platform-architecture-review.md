@@ -774,3 +774,42 @@ Set prices from value and the market, not from hosting cost: hosting is a small 
 - **Trust:** a trust platform fee plus each school's plan.
 
 Check competitor pricing (supplementary-school management tools and secondary school add-ons) before setting numbers. This review hasn't researched market prices.
+
+### 12.7 Autoscaling small containers
+
+**Yes, but you don't run all 10 replicas through the school day.** The platform adds replicas when load rises (concurrent requests or CPU) and removes them a few minutes after it falls. You set a **minimum** and a **maximum**, not a timetable.
+
+Assumptions:
+
+- Small replica: **0.25 vCPU / 0.5 GB**.
+- Rate: **~£0.021 per replica-hour**, from Azure Container Apps' active rate. Unverified; idle replicas are billed at a lower rate. Cloud Run is similar.
+- Capacity: ~50–100 req/s per replica for this I/O-bound Node API. So **~10 replicas cover the ~500–1,000 req/s fleet peak** at 100 schools (§4.1).
+
+| Pattern | Replica-hours/month | ~£/month |
+| --- | --- | --- |
+| 10 replicas, 24/7 | 7,300 | ~£155 |
+| 10 replicas 07:00–19:00 on weekdays, 2 otherwise | ~3,570 | ~£75 |
+| **Autoscale: minimum 2 always, up to 10 for the spikes** (on average ~3 extra across the school day) | **~2,000** | **~£42** |
+| Minimum 0 overnight (scale to zero) | lower | **Not recommended:** cold starts, and nothing to fail over to |
+
+**How the scaling should be set up:**
+
+- **Minimum 2 replicas, in different zones.** This is the price of surviving a data-centre loss. It is ~£31 per month for small replicas.
+- **Maximum ~10–12.** Scale on concurrent requests per replica, e.g. a target of 30–50.
+- **Pre-warm before known spikes.** A new replica takes ~5–30 seconds to start, and the 08:45 register rush is sudden. Add a **scheduled minimum** (a cron scale rule), e.g. 6 replicas from 08:15–09:15 on weekdays, before afternoon registration, and around period changes. Autoscaling handles everything else.
+- **Weekends and holidays:** stay at the minimum of 2. Nothing to schedule.
+
+**Database connections must be capped to match.**
+
+- The databases don't autoscale: Supabase compute is a fixed size.
+- Each replica keeps a small pool per school database, e.g. **at most 2 connections per school per replica**.
+- At 10 replicas that is ≤ 20 connections per school database, within the Supabase Small connection limit.
+- Set the cap in the API config so scaling up can never exhaust a school's database.
+
+**Containers, not Kubernetes pods.**
+
+- On a managed Kubernetes service (AKS/EKS/GKE) you pay for the **nodes** (VMs) whether the pods use them or not, plus cluster upkeep.
+- Pod autoscaling only saves money if the node autoscaler also removes VMs.
+- **Container Apps / Cloud Run bill per replica-second**, so scaling down saves money directly with nothing to manage. Kubernetes is not worth it for a solo developer at this scale.
+
+**Scale of saving:** the app tier is already the small part of the bill, at ~£40–75 per month for the API. The databases dominate. Autoscaling's main value is **handling the 08:45 spike without paying for peak capacity all day**, rather than large savings.
