@@ -12,7 +12,9 @@ _Prepared 9 December 2026. Based on the code in this repository at commit `19186
 
 **Recommended direction (indicative only; validate before committing):**
 
-- **Hosting:** UK-hosted managed services, with Azure UK South as primary and UK West for disaster recovery.
+- **Hosting:** UK-hosted managed services. Azure (UK South primary, UK West DR) if DR must stay in the UK; otherwise AWS London is equally sound (§9.5).
+- **Database cost:** about £7–16 per secondary school per month, depending on resilience. Platform costs are about £200–280 per month in total (§9).
+- **API:** a TypeScript/Fastify REST API (OpenAPI) in containers, built from today's `src/db` code (§5.3).
 - **Tenancy:** one database per school, packed onto shared high-availability Postgres servers ("cells").
 - **Shared services:** a small control-plane database for tenants, licences, branding and identity configuration.
 - **Identity:** an identity broker for Microsoft, Google, SAML and parent sign-in.
@@ -158,16 +160,70 @@ Postgres is the right engine and needs no change. **Once Q1–Q8 are fixed and a
 | **Reporting store** | Trust dashboards and cross-school reporting. | Built from **pre-aggregated facts** (daily attendance per pupil, behaviour counts) copied from each school database every 5–15 minutes. Trust users **never** query school databases live. |
 | **Identity broker** | Federation per school, parent accounts, MFA, session policy. | See §6. |
 
-### 5.3 Microservices: the answer in detail
+### 5.3 Microservices and the API layer
 
-- **Do not split into microservices now.** With one developer, each extra service adds deployment, versioning, tracing, retries and on-call load. The load does not need it either, since the database is not the bottleneck.
-- **Do introduce an API boundary.** It brings four concrete benefits:
-  1. The parents portal must not have database credentials. Parent authorisation (only my children, only published data) belongs in one place.
-  2. Licence enforcement must be server-side and in one place. Hiding modules in the UI does not enforce anything.
-  3. The trust and platform admin portals reuse the same rules.
-  4. MIS sync, push and DfE returns become worker jobs rather than code in request paths.
-- **Split out later, only when there is a clear reason:** MIS sync (different failure modes, vendor rate limits), and possibly notifications. Each would split along an existing module boundary, so the modular monolith keeps this cheap.
-- **"Edge functions" are not the issue.** Server actions cannot run on the Edge runtime anyway (see `plans/update-edge-functions.md`). What matters is running server code **in the UK, next to the database, in long-lived processes**.
+**Microservices: not now.**
+
+- With one developer, each extra service adds deployment, versioning, tracing, retries and on-call load.
+- The load doesn't need it either, since the database is not the bottleneck (§4).
+- Split a piece out later only when there is a clear reason. MIS sync is the likeliest candidate, because it has different failure modes and vendor rate limits.
+- **"Edge functions" are not the issue.** Server actions can't run on the Edge runtime anyway (`plans/update-edge-functions.md`). What matters is running server code **in the UK, next to the database, in long-lived processes**.
+
+#### What the API layer is
+
+A single backend service is the **only** component that holds database credentials. Every front end calls it over HTTPS: the staff portal, the parents portal, the trust portal and the platform admin. Inside, it is one codebase split into modules (people, timetable, attendance, progress, incidents, finance, HR, comms, reports). Each module is one licensable product. This is a **modular monolith**: separate in code, one deployable at runtime.
+
+Today, by contrast, each Next.js page and server action talks to Postgres directly, through `src/db/*`. That logic is not thrown away. It becomes the inside of the API.
+
+| Decision | Recommendation | Why |
+| --- | --- | --- |
+| **Language** | **TypeScript on Node.js 24**, the same as today | Reuses `src/db/*`, the Drizzle schema, the Zod schemas in `src/lib/schemas.ts` and the integration tests. One language for the whole platform suits a solo developer and works well with AI coding tools. No performance reason to change: the work is I/O-bound database access. |
+| **Framework** | **Fastify** with `fastify-type-provider-zod` and `@fastify/swagger` | Mature, fast, long-running Node server. Zod schemas double as request validation **and** the OpenAPI spec. Hono is a fine alternative if a lighter router is preferred. |
+| **API style** | **REST + JSON over HTTPS, documented with OpenAPI 3.1, versioned (`/v1/...`)** | Any client can use it: Next.js front ends, a future mobile app, MIS vendors, a trust's BI tool. Caches and rate-limits per route, and is easy to secure resource by resource. |
+| Not GraphQL | | Field-level authorisation is harder to get right with parents in the mix, query cost is harder to cap, and it adds tooling for no gain at this scale. |
+| Not tRPC | | Excellent inside one TypeScript app, but it ties every client to TypeScript and offers no public contract for third parties. A **typed client generated from the OpenAPI spec** (e.g. `openapi-typescript`) gives the front ends the same type safety. |
+| **Auth to the API** | OAuth 2 / OIDC **bearer access tokens** (short-lived JWTs) issued by the identity broker (§6) | The API checks signature, audience and expiry, then reads `school_id`, user id and role claims. Front ends keep Auth.js as the OIDC client and pass the token server-to-server. |
+| **Long-running and bulk work** | Return `202 Accepted` with a job id. The **worker** (same codebase, different entry point) runs it from a Postgres-backed queue (`pg-boss`). | MIS sync, bulk email/SMS/push, big reports, CTF/census files and exports never block a request. |
+| **Integrations out** | **Webhooks** fed by a transactional outbox table | Lets MIS vendors, trusts or the parents app react to events (register taken, incident logged) without polling. |
+
+**What happens on each request:**
+
+1. **Authenticate:** verify the access token.
+2. **Resolve the tenant:** read `school_id` from the token and check it matches the hostname.
+3. **Pick the database:** look up the school's cell and database in the control plane (cached in memory), then borrow a pooled connection for that school's database.
+4. **Check the licence:** `requireModule('attendance')` against that school's entitlements.
+5. **Check permission and scope:** e.g. a teacher can only mark registers for their own teaching groups, and a parent can only read their own linked children.
+6. **Validate input:** Zod.
+7. **Run the domain function:** today's `src/db/*` style, in a transaction where needed.
+8. **Audit:** write the audit entry.
+9. **Respond:** JSON, with standard error shapes (`DbError` messages stay user-safe).
+
+**Hosting the API:**
+
+- **Container image (Docker)** on a managed container platform in the UK. On Azure that's Container Apps; on AWS, ECS Fargate; on GCP, Cloud Run.
+- **At least 2 replicas across availability zones**, autoscaling on concurrent requests for the 08:45 and period-change spikes.
+- **A warm standby in the DR region.**
+- **Long-lived processes, not serverless functions.** Each replica keeps a small connection pool per school database, going through the database's built-in PgBouncer. This removes the connection storms and missing prepared statements of today's Lambda + Supavisor setup (Q7).
+- **Next.js front ends** run as containers in the same private network. Server components call the API privately, so pages stay fast. The browser never gets near the database.
+
+**Code layout** (monorepo, one repository):
+
+```
+packages/domain     ← today's src/db + src/lib rules, schema, migrations
+packages/api-client ← generated from the OpenAPI spec
+apps/api            ← Fastify; routes are thin wrappers over packages/domain
+apps/worker         ← pg-boss jobs; reuses packages/domain
+apps/staff-web      ← today's src/app, now calling the API
+apps/parent-web     ← later
+apps/trust-web      ← later
+```
+
+**Migration path** (no big-bang rewrite):
+
+1. Move `src/db` and its rules into `packages/domain`. No behaviour change.
+2. Stand up `apps/api` with endpoints mirroring today's server actions, one module at a time.
+3. Switch each server action to call the API, then remove direct `db` imports from the web app.
+4. Revoke the web app's database credentials.
 
 ### 5.4 Licensing and modules
 
@@ -261,61 +317,149 @@ Notes:
 
 ---
 
-## 9. Hosting options and indicative cost
+## 9. Hosting options and cost breakdown
 
-All figures are **indicative monthly GBP, excluding VAT**. Check them in each provider's UK pricing calculator before deciding.
+### 9.0 Assumptions behind every figure
 
-### 9.1 Option 1: Stay on Supabase + Netlify, one project per school
-
-| Item | Per school |
+| Assumption | Value |
 | --- | --- |
-| Supabase Pro project + small compute | ~£20–35 |
-| PITR add-on (7 days) | ~£80 |
-| Netlify Pro (team seats + function usage, region set to London) | Shared, ~£20–100 total |
-| **Approx. per school** | **~£100–120** |
+| Exchange rate | **$1 = £0.79.** Most providers price in USD. Figures exclude VAT. |
+| Cell size | **25 secondary schools** per database server, each school its own database. Small schools (HSHB-sized) go in a separate "starter" cell, ~40 per server. |
+| Server size | **2 vCPU / 8 GB RAM** per 25-school cell. Peak ~125–250 req/s per cell (§4.1). Only valid once the §4.2 query fixes are done. Load-test it; moving up one size is a minutes-long change. |
+| Storage | ~3 GB per secondary school per year, so **128 GB per cell** covers year one with headroom. |
+| Billing basis | On-demand monthly, and **1-year reserved** where the provider offers it. Reserved suits a permanent production database and saves ~35–40%. |
+| Status of prices | **Verified** = taken from provider docs or a dated price tracker found during this review. **Unverified** = from general knowledge, because the live pricing APIs are blocked from this environment. Check the unverified figures in the provider's calculator before deciding. |
 
-- **Pros:** least change.
-- **Cons:** no multi-AZ automatic failover on standard plans, no managed cross-region standby, 100 separate projects to manage, and the function region and data-flow fixes are still needed.
-- **Verdict:** **fine as a stop-gap for HSHB today, not the target.**
+**Why these are lower than the first draft:** the first draft assumed 4 vCPU and 0.5–1 TB of storage per 25 schools, at list price. That was oversized for the load worked out in §4.1. The database cost now comes out at **about £7–16 per secondary school per month**, depending on how much resilience is bought.
 
-### 9.2 Option 2 (recommended): Azure UK South / UK West, cells
+### 9.1 Separate databases inside one Supabase project
 
-| Item | Per cell (~25 schools) |
+**This is possible.** A Supabase project is a normal Postgres cluster, and `CREATE DATABASE` works in it. The caveats:
+
+| Point | Impact |
 | --- | --- |
-| Postgres Flexible Server, General Purpose 4 vCore, zone-redundant HA (×2 compute) | ~£400–450 |
-| Cross-region read replica (UK West) | ~£200–230 |
-| Storage + backups (~0.5–1 TB across primary, standby and replica) | ~£100–200 |
-| **Cell subtotal** | **~£700–900 → ~£30–35 per school** |
+| Extra databases **don't appear in the Supabase dashboard**, and Supabase's integrated services target only the default `postgres` database. | Low. The portal doesn't use Supabase Auth, the Data API or Storage. Use a SQL client for admin. |
+| Whether the **Supavisor pooler** routes to non-default databases is not documented. | **Test before relying on it.** The fallback is direct connections from long-lived API containers. |
+| The Supabase CLI (`supabase db push`) applies migrations to the `postgres` database only. | A per-database migration runner is needed anyway for the cell model (§8). |
+| **PITR restores the whole project.** | Undoing a mistake in one school means restoring to a *new* project and copying that one database back. Otherwise every school on the project is rolled back. |
+| **No zone-redundant HA.** Supabase's HA (Multigres) is still alpha, single-region and without cross-region failover. | **Doesn't meet "survive a data-centre loss within 1 hour"** until Multigres is generally available. |
+| Supabase's only UK region is London (on AWS). | A DR replica would sit outside the UK (e.g. Ireland). |
 
-| Shared platform item | Per month |
-| --- | --- |
-| Container Apps: API, worker, 3–4 front ends, 2+ replicas, UK South + warm UK West | ~£150–400 |
-| Front Door or Cloudflare Pro/Business (WAF, custom domains) | ~£20–300 |
-| Control-plane database (small HA) | ~£100–150 |
-| Monitoring and logging (Log Analytics/Grafana, retention-capped) | ~£100–300 |
-| Identity broker (Entra External ID: free allowance, then per MAU) | ~£0–200 |
-| Email/SMS | Usage-based, pass-through |
+**Verdict:** this works as a **stepping stone** (Phases 0–1) and as the **starter tier**. It is not the end state for paying secondaries that expect the RTO/RPO target.
 
-| Scale | Approx. total | Approx. per school |
-| --- | --- | --- |
-| 10 schools (1 cell, under-filled) | ~£1.3–2.0k | ~£130–200 |
-| 50 schools (2 cells) | ~£2.5–3.5k | ~£50–70 |
-| 100 schools (4 cells) | ~£4–5.5k | **~£40–55** |
+### 9.2 Database cell: one 25-school server, by provider
 
-**Starter tier for small schools:**
+#### Supabase: one Pro project, 25 databases
 
-- A burstable, non-HA cell with PITR only: ~£50–100 per month for 20+ small schools, so **~£3–5 per school**.
-- RTO is hours, not minutes, and this should be sold explicitly as a different SLA.
-- This replaces the free-tier approach. Free tiers should not host pupil data in production: no SLA, no PITR, and the database is paused when idle.
+| Line item | Package | $/month | Status |
+| --- | --- | --- | --- |
+| Plan | Pro (includes $10 compute credit) | 25 | Verified |
+| Compute | **Large**: 2 dedicated vCPU, 8 GB | 110 − 10 credit = 100 | Verified |
+| Disk | 128 GB (8 GB included, 120 GB × $0.125) | 15 | Unverified rate |
+| Point-in-time recovery | PITR add-on, 7 days (needs ≥ Small compute) | 100 | Verified (secondary source) |
+| **Subtotal: single server + PITR** | | **240 → £190** | **≈ £7.60 / school** |
+| DR read replica | Same compute as primary (Large) + disk, priced like a normal database | 125 | Verified pricing model |
+| **Subtotal: with replica** | | **365 → £288** | **≈ £11.50 / school** |
+| No zone-redundant HA available | | — | |
 
-**Why Azure:**
+#### Azure Database for PostgreSQL – Flexible Server, UK South (DR in UK West)
 
-- It is not because other clouds can't do it; AWS (Aurora/RDS Multi-AZ + ECS/App Runner, eu-west-2) is equivalent.
-- Schools already run Microsoft 365 and Entra.
-- UK South/UK West is a UK region pair.
-- Microsoft for Startups credits can offset year-one costs.
+| Line item | Package | $/month on-demand | $/month 1-yr reserved | Status |
+| --- | --- | --- | --- | --- |
+| Primary compute | General Purpose **D2ds_v5** (2 vCore, 8 GB) | 150 | 91 | Verified (price tracker, July 2026) |
+| Zone-redundant HA standby | Same SKU in a second zone, automatic failover | 150 | 91 | Same rate as primary |
+| Storage | 128 GB Premium SSD × 2 (primary + standby) | ~30 | ~30 | Unverified |
+| Backups + PITR | **PITR included** (7–35 days); backup storage up to provisioned size free; geo-redundant copy extra | ~10 | ~10 | Unverified |
+| **Subtotal: HA only** (region DR via geo-restore, RPO up to ~1 h) | | **340 → £269** | **222 → £175** | **£7.00–10.80 / school** |
+| DR read replica | D2ds_v5 in **UK West** + 128 GB | 165 | 106 | Assumes UK West ≈ UK South |
+| **Subtotal: HA + UK West replica** (meets RTO under 1 h, RPO under 5 min) | | **505 → £399** | **328 → £259** | **£10.40–16.00 / school** |
 
-**Suggested commercial guide:** price at least £100–250 per school per month for HA tiers so hosting stays under about 25% of revenue. Starter tiers can sit much lower.
+#### AWS RDS for PostgreSQL, London (eu-west-2), DR in Ireland
+
+| Line item | Package | $/month on-demand | $/month 1-yr reserved | Status |
+| --- | --- | --- | --- | --- |
+| Primary compute | **db.m7g.large** (2 vCPU, 8 GB) | 142 | 104 | Verified (price tracker, July 2026) |
+| Multi-AZ standby | One standby, automatic failover | 142 | 104 | Multi-AZ = 2× compute |
+| Storage | gp3 128 GB × 2 | ~32 | ~32 | Unverified |
+| Backups + PITR | **Included** up to database size | 0 | 0 | Unverified |
+| **Subtotal: Multi-AZ only** | | **316 → £250** | **240 → £190** | **£7.60–10.00 / school** |
+| DR read replica | db.m7g.large in **Ireland**: outside the UK; no second UK region | ~163 incl. storage + transfer | ~125 | Assumes Ireland ≈ London |
+| **Subtotal: Multi-AZ + replica** | | **479 → £378** | **365 → £288** | **£11.50–15.10 / school** |
+
+#### Google Cloud SQL, London (europe-west2)
+
+- **Not verified:** London rates didn't render from the pricing page.
+- **Pricing model:** per vCPU-hour + per GiB-hour. HA doubles the compute, and read and failover replicas cost the same as a standalone instance.
+- Expect the same order of magnitude as Azure and AWS. Get a calculator quote if Google is shortlisted.
+- **Only one UK region**, so DR would sit in the EU.
+
+#### Starter cell (small schools, ~40 per server, no zone failover)
+
+| Provider | Package | $/month | Per small school | Status |
+| --- | --- | --- | --- | --- |
+| Supabase | Pro + Small compute, daily backups only | ~35 → £28 | ~£0.70 | Verified |
+| Supabase | as above + PITR 7 days | ~135 → £107 | ~£2.70 | Verified |
+| AWS RDS | db.t4g.medium (2 vCPU, 4 GB) single-AZ + 50 GB, **PITR included** | ~60 on-demand / ~42 reserved → £33–47 | ~£0.80–1.20 | Compute verified, storage unverified |
+| Azure | Burstable B2s single-zone + 50 GB, **PITR included** | likely similar to RDS | ~£1 | **Unverified** |
+
+On Azure and AWS, PITR is part of the base service. On Supabase it is a $100/month add-on per project. That makes Supabase cheapest for a tiny school without PITR and comparable or dearer with it.
+
+### 9.3 Shared platform costs (fixed, not per school), Azure version
+
+| Item | Setup | £/month | Status |
+| --- | --- | --- | --- |
+| API | Azure Container Apps, 2 replicas × 0.5 vCPU / 1 GiB, always on, across zones | ~60 | Unverified rate |
+| Staff portal (Next.js) | Container Apps, 2 replicas × 0.5 vCPU / 1 GiB | ~60 | Unverified rate |
+| Worker | Container Apps, 1 replica × 0.5 vCPU / 1 GiB | ~30 | Unverified rate |
+| DR stack in UK West | Same images, scaled to 0–1 replica until failover | 0–60 | Unverified |
+| Control-plane database | Extra database on cell 1 (shares its HA and replica) | 0 | — |
+| CDN / WAF / DNS / custom school domains | Cloudflare Pro + Cloudflare for SaaS custom hostnames | ~20 | Unverified |
+| Container registry + Key Vault | ACR Basic + Key Vault | ~5 | Unverified |
+| Logs + metrics | Log Analytics, capped at ~10–20 GB/month ingest, 30-day retention | ~20–45 | Unverified |
+| Identity | Entra External ID: **first 50,000 monthly active users free**. Staff at 100 schools ≈ 25,000. | 0 | Verified (free tier) |
+| Email / SMS | Pass-through, usage-based | varies | — |
+| **Total** | | **~£200–280** | |
+
+Container Apps also gives a monthly free allowance (180,000 vCPU-seconds and 360,000 GiB-seconds), which knocks a few pounds off.
+
+**Parents are the identity cost to watch.** At ~2 parents per pupil, 100 schools is up to ~500,000 parent accounts. Monthly active parents above 50,000 are charged per user, and the current rate couldn't be verified. Get a quote before launching the parents portal. If the rate is high, a self-hosted broker (Keycloak or Zitadel) becomes worth running for parents alone.
+
+### 9.4 Fleet totals
+
+Azure, 1-year reserved, HA + UK West replica (£259 per cell), plus platform (~£250) and one starter cell (~£40):
+
+| Secondary schools | Cells | Approx. total / month | Approx. per secondary school |
+| --- | --- | --- | --- |
+| 10 | 1 (part-filled) | ~£550 | ~£55 |
+| 25 | 1 | ~£550 | ~£22 |
+| 50 | 2 | ~£810 | ~£16 |
+| 100 | 4 | ~£1,330 | **~£13** |
+
+If **HA without the UK West replica** is acceptable (survives a data-centre loss; a whole-region loss recovers from geo-backup with RPO up to ~1 hour), 100 schools comes to **~£1,000 per month, about £10 per school.**
+
+For comparison, Supabase at 100 schools is 4 × £288 plus hosting for the API and front ends, about **£1,250–1,350 per month**. That is a similar cost, but without zone failover and with whole-project restores.
+
+### 9.5 Why Azure rather than AWS or Google Cloud
+
+On price and core services the three are within about 10% of each other. Each offers managed Postgres with automatic zone failover, managed containers and UK hosting. The choice comes down to the items below.
+
+| Factor | Azure | AWS | Google Cloud |
+| --- | --- | --- | --- |
+| UK regions | **Two (UK South, UK West)**, so **DR stays inside the UK** | One (London, 3 zones); DR goes to Ireland | One (London, 3 zones); DR goes to the EU |
+| Managed Postgres | Flexible Server, zone-redundant HA, built-in PgBouncer, PITR included | RDS / Aurora, the most mature; Aurora fails over fastest | Cloud SQL / AlloyDB |
+| Containers for a solo developer | Container Apps: simple | ECS Fargate: more setup | **Cloud Run: simplest of the three** |
+| School identity | **Entra is the identity most UK schools already use.** External ID covers federation + parents in one product | Cognito: weaker for multi-tenant B2B SSO | Identity Platform: fine for Google schools, weaker for Microsoft |
+| Procurement familiarity | Many trusts already have Microsoft agreements and Azure tenants | Neutral | Strong only in Google-first trusts |
+| Path from Supabase | Dump/restore or logical replication | **Easiest: Supabase London runs on AWS London** | Dump/restore |
+| Start-up credits | Microsoft for Startups | AWS Activate | Google for Startups |
+
+**Recommendation:**
+
+- **Azure,** if keeping disaster recovery inside the UK matters to your schools or your data processing agreement. That is its one decisive advantage, and it also fits Microsoft-first schools.
+- **AWS is an equally sound choice** if a DR copy in Ireland is acceptable. The UK has an adequacy arrangement with the EU, but the DPA and sub-processor list must say so. AWS is also the smoothest move from Supabase.
+- Google Cloud is the nicest developer experience (Cloud Run) but has the fewest advantages for UK schools.
+
+This is worth a direct question to two or three prospective schools or trusts: "Is a disaster-recovery copy in Ireland acceptable?"
 
 ---
 
@@ -351,4 +495,9 @@ All figures are **indicative monthly GBP, excluding VAT**. Check them in each pr
 - [DfE: Core principles for school MIS procurement](https://www.gov.uk/government/publications/choosing-a-school-management-information-system-mis/core-principles-school-mis-procurement)
 - [DfE Cyber Security Hub: third-party suppliers](https://cyber-security-hub.education.gov.uk/third-party-suppliers)
 - [The School Attendance (Pupil Registration) (England) Regulations 2024](https://www.legislation.gov.uk/uksi/2024/208)
+- [Supabase: manually created databases are not visible in the Dashboard](https://supabase.com/docs/guides/troubleshooting/manually-created-databases-are-not-visible-in-the-supabase-dashboard-4415aa)
+- [Supabase: compute and disk](https://supabase.com/docs/guides/platform/compute-add-ons), [PITR usage](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), [read replicas](https://supabase.com/docs/guides/platform/read-replicas), [Multigres (HA) docs](https://supabase.com/docs/guides/database/multigres)
+- [Bytebase price tracker: Azure D2ds_v5](https://www.bytebase.com/dbcost/azure-flexible/instance/D2ds_v5/), [RDS db.m7g.large](https://www.bytebase.com/dbcost/rds/instance/db.m7g.large/), [RDS db.t4g.medium](https://www.bytebase.com/dbcost/rds/instance/db.t4g.medium/)
+- [Azure Database for PostgreSQL pricing](https://azure.microsoft.com/en-gb/pricing/details/postgresql/flexible-server/), [Azure Container Apps billing](https://learn.microsoft.com/en-us/azure/container-apps/billing), [Entra External ID pricing](https://learn.microsoft.com/en-gb/entra/external-id/external-identities-pricing)
+- [Amazon RDS for PostgreSQL pricing](https://aws.amazon.com/rds/postgresql/pricing/), [Google Cloud SQL pricing](https://cloud.google.com/sql/pricing)
 - Repository: `plans/update-edge-functions.md` (function region), `src/db/*`, `src/db/schema.ts`, `src/auth/*`, `netlify.toml`
