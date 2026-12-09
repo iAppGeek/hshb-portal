@@ -685,6 +685,16 @@ This is worth a direct question to two or three prospective schools or trusts: "
   - Doing this through Netlify puts API traffic back through Netlify, so list it in the DPA. Cloudflare in front of both is the cleaner option.
 - **Read branding from the hostname at start-up**, via one API call (`/api/v1/tenant`) that returns logo, colours and enabled modules.
 
+**Is Next.js still better for performance or management? Not for this product.**
+
+- **Performance.** Server rendering helps the *first* page load. Staff open the portal once and keep it open all day. After that, a static app is usually *faster*: no server render on each navigation, cached data with TanStack Query, and the app bundle cached by the browser.
+- **Round trips.** The round-trip advantage disappears with **screen-shaped API endpoints**, e.g. `GET /v1/lessons/{id}/register-view` returning the roster, existing marks, alerts and the previous lesson in one call. Independent calls also run in parallel over HTTP/2. Only dependent "waterfall" calls cost extra round trips.
+  - Keep screen endpoints thin: they compose the same domain functions as the resource endpoints (`/v1/students`, `/v1/attendance`), which integrations and the mobile app use.
+- **SEO** is irrelevant behind a login.
+- **Management.** A static app has fewer moving parts: static files plus the API. Next.js server hosting adds server functions, a region setting and a data-processor entry.
+
+**Conclusion:** the target for **all three portals is a static app calling the API.** Next.js server hosting is kept only as a transition tool while the staff portal is converted.
+
 **Tooling:**
 
 - React + Vite + React Router + TanStack Query, with the API client generated from OpenAPI (§5.3).
@@ -696,4 +706,4 @@ This is worth a direct question to two or three prospective schools or trusts: "
 | --- | --- |
 | **Parents portal** (new) | **Static app from day one.** |
 | **Trust portal** (new) | **Static app from day one.** |
-| **Staff portal** | Move to static **module by module** as each module moves onto the API, rather than in one big rewrite. Each converted page swaps a server component for a client component calling the API, which reuses the existing 91 client components. Keep Next.js on Netlify (London region) until the last server page is gone. |
+| **Staff portal** | **Static is the end state.** Move to static **module by module** as each module moves onto the API, rather than in one big rewrite. Each converted page swaps a server component for a client component calling the API, which reuses the existing 91 client components. Keep Next.js on Netlify (London region) until the last server page is gone. |
