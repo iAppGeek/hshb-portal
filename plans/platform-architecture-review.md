@@ -974,3 +974,29 @@ Neon's per-school cost is driven by **all-day use, which scale-to-zero can't rem
 3. **School plan, first ~20 secondaries:** use **Neon** on Launch or Scale.
 4. **At ~20–30 secondaries:** compare real Neon bills with an **Azure or AWS HA server** on 1-year reservation. If the saving is worth it, move School and Trust plans there. It's a per-school copy, with no code change.
 5. Keep the code portable: plain Postgres only, with no provider-specific features.
+
+### 12.11 How UK school platforms handle addresses and sign-in
+
+Schools almost never host these systems on their own domain. The vendor's domain is used, in one of two patterns:
+
+| Pattern | Examples (from vendor and school guidance) | How the school is identified |
+| --- | --- | --- |
+| **Vendor subdomain per school** | Arbor staff MIS: `https://[schoolname].uk.arbor.sc` | The address itself |
+| **One shared vendor address or app** | Bromcom parents: `mychildatschool.com` or the MyChildAtSchool app. Parents sign up by entering the school's postcode or School ID, or follow an emailed invite. Edulink One: one app for staff, parents and pupils. | School picked at sign-up/login, or from the invite |
+
+School websites simply link to these addresses. Schools also tell parents to contact the **school**, not the vendor, about logins, because the school manages accounts. This matches the invite model in §12.2.
+
+**Recommended pattern for the new platform:**
+
+| Audience | Address | Why |
+| --- | --- | --- |
+| Staff | `{school}.oramadigital.co.uk` (Arbor pattern) | School is clear from the address. Per-school branding. SSO per school. |
+| Parents | **One address/app**: `parents.oramadigital.co.uk` | A parent with children at two schools (common within a trust) sees them all after one sign-in. One app to install. |
+| Trust staff | `trust.oramadigital.co.uk` (or `{trust}.oramadigital.co.uk`) | Cross-school view |
+| Platform admin | `admin.oramadigital.co.uk` | Kept apart from school traffic |
+| Custom school domains, e.g. `portal.hshb.org.uk` | **Optional extra**, set up as a redirect | Not something the market expects; continuity only |
+
+**For HSHB:** make **`hshb.oramadigital.co.uk` the main address** and redirect `portal.hshb.org.uk` to it. This replaces the earlier suggestion in this review to keep `portal.hshb.org.uk` as the main address.
+
+- The move to the new platform is a new app anyway, so staff re-install the PWA and re-allow notifications once, whichever address is kept.
+- Using the standard address from the start avoids a special case.
