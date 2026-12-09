@@ -610,3 +610,44 @@ This is worth a direct question to two or three prospective schools or trusts: "
 - A **dedicated stamp** can be sold as a premium option to a large school or trust.
 - Same images and configuration, so it adds little work.
 - Start with one stamp and add more past ~30 schools, or when a customer pays for their own.
+
+### 12.4 Netlify, serverless and Next.js: what actually has to change
+
+**The portal is not a static React site today.** It uses Next.js App Router. Pages are **server components** and forms are **server actions**, so every page view and save runs a **Netlify Function (AWS Lambda)**, and that function queries Postgres. Only JS, CSS and images come from the CDN. The free tier's function allowance (check the current plan) is far below one secondary school's usage: ~250 staff × ~200 page views and saves a day ≈ **~1 million function calls per school per month**.
+
+**Front-end hosting options** (all keep the API from §5.3):
+
+| Option | How it works | Hosting cost | Change needed | Watch-outs |
+| --- | --- | --- | --- | --- |
+| **A. Next.js on Netlify (as today), calling the API** | Pages still render in Netlify Functions, which call the API instead of the database. | Paid Netlify plan + function usage | Small: swap `src/db` calls for API calls | **Set the functions region to London** (today: us-east-1). Netlify becomes a sub-processor of pupil data (rendered pages contain it), so it goes in the DPA. |
+| **B. Next.js in a container next to the API** | Same app, run with `next start` in the same UK network as the API. | Part of the ~£150–250 shared tier | Small | One platform to run. Lowest latency. |
+| **C. Static React app (SPA) on Netlify or Cloudflare Pages free** | Browser downloads a static app, then calls the API directly with the user's token. | **~£0** | **Large:** rewrite every server component and server action as client-side code | Netlify then serves only files and never sees pupil data. More JavaScript on school devices. The API is public-facing (normal for SPAs). |
+
+**Recommendation:**
+
+- **A or B. Both are fine.** Keep Netlify if you like it. The required fixes are the London region and the DPA.
+- **C is only worth it if a front-end rewrite is happening anyway,** e.g. for the parents portal, which could start as an SPA.
+
+**Why containers for the API rather than Lambda or Edge functions?**
+
+| | Edge functions | Lambda / Netlify Functions | Managed containers (Cloud Run, Container Apps, Fargate) |
+| --- | --- | --- | --- |
+| Where it runs | Nearest point of presence worldwide, **possibly outside the UK** | One chosen region | One chosen region |
+| Database connections | Limited or no raw Postgres connections. Every query still travels to the London database, so no latency gain. Server actions can't run there. | **Each concurrent call is its own instance with its own connections.** The 08:45 spike across 100 schools opens thousands, so a pooler (Supavisor/RDS Proxy) is mandatory. `src/db/client.ts` already documents a request hang caused by exactly this setup. | **A few long-lived processes** each keep a small pool per school database. Prepared statements work. |
+| Cold starts | Minimal | **Yes, at the morning spike**, when teachers need it most (paid "provisioned concurrency" avoids it) | None with a minimum of 1–2 instances |
+| In-memory caching (tenant routing, permissions, licences) | Per isolate, short-lived | Only while an instance stays warm | Kept for the process lifetime |
+| Background jobs (MIS sync, bulk email, exports) | No | Time-limited; needs a separate queue service | Same image runs the worker |
+| Cost at ~100M requests/month (100 schools) | Low compute, but adds database round-trips | Roughly £300–400 (requests + compute + API gateway; unverified) | ~£150–250 |
+| Portability | Vendor-specific | Vendor-specific wrappers | **The same Docker image runs locally, on Azure, AWS or GCP** |
+
+"Docker" here only means **packaging**. Cloud Run and Container Apps are themselves serverless: no servers to manage, they scale on requests, and you pay per second. Containers win on **steady database connections, no cold starts and one image for API + worker**, not on raw cost.
+
+**Lambda remains a valid choice** if you prefer to stay fully function-based. Use AWS Lambda + RDS Proxy (or Supavisor) + provisioned concurrency for 08:30–09:00, plus a separate queue (SQS) for worker jobs. It is more moving parts for the same result.
+
+**Is Next.js still the right choice?** Yes. Next.js stays as the staff, trust and parents front end. The only change is that its server code **calls the API instead of the database.**
+
+**A cheaper interim step than a separate API service:**
+
+- Move `src/db` into a **shared package** that each Next.js app imports directly ("library, not service"). Each app gets its own least-privilege database role; e.g. the parents portal can only read specific views.
+- This works for the staff and trust portals in Phases 1–3.
+- Move to the API service before the parents portal and before MIS/third-party integrations. Then parent-facing code never holds database credentials, and outside systems need a stable REST contract.
