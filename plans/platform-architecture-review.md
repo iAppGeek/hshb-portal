@@ -707,3 +707,70 @@ This is worth a direct question to two or three prospective schools or trusts: "
 | **Parents portal** (new) | **Static app from day one.** |
 | **Trust portal** (new) | **Static app from day one.** |
 | **Staff portal** | **Static is the end state.** Move to static **module by module** as each module moves onto the API, rather than in one big rewrite. Each converted page swaps a server component for a client component calling the API, which reuses the existing 91 client components. Keep Next.js on Netlify (London region) until the last server page is gone. |
+
+### 12.6 Plans for different school sizes: supplementary vs full schools
+
+**One codebase and one API serve every plan.** Plans differ in only three things, all set per school in the control plane:
+
+1. **Where the data lives** ("placement").
+2. **Which modules are switched on** (entitlements, §5.4).
+3. **Which school model is used:** weekly sessions versus daily AM/PM + periods.
+
+#### Why "free" stops working once there is more than one school
+
+| Supabase Free tier limit | Impact |
+| --- | --- |
+| **2 free projects per organisation**, and projects inside your paid organisation are always billed | Free covers HSHB plus one other school, not a product line |
+| **Pauses after ~7 days without activity** | Supplementary schools are used once or twice a week, and not at all in holidays, so half-term and summer leave paused databases |
+| No backups you can restore, and no SLA (check current terms) | Not acceptable for a paying customer's pupil data |
+| One free org per school to work around the limits | Likely to breach Supabase's fair-use terms. **Not recommended.** |
+
+The answer is not "free per school". It is a **shared low-cost tier where many small schools share one paid server**, which costs well under £1 per school.
+
+#### Plans and placement
+
+| Plan | Typical school | Data placement | Resilience | Your hosting cost per school/month |
+| --- | --- | --- | --- | --- |
+| **Supplementary** | Up to ~300 pupils, weekly sessions (like HSHB) | **Shared project:** one Supabase Pro project on Small compute, ~40 schools, **each its own database** | Daily backups (7 days) + nightly export to separate storage | **~£0.30–1** (one ~£12 project ÷ ~40) |
+| **Supplementary Free** (optional, marketing) | Very small schools, limited modules | Same shared project | Same, with no SLA | ~£0.30. A loss-leader you can afford. |
+| **School** | Primary or secondary, up to ~2,500 pupils | **Own project** on Small compute | Daily backups; **PITR as a paid add-on** | ~£12 (~£91 with PITR) |
+| **Trust / Enterprise** | Large school or MAT | Own project on Medium + PITR + DR read replica; optionally a dedicated app stamp (§12.3) | Lowest data loss, fastest recovery | ~£170–250 |
+
+#### Shared fixed platform cost (paid once, not per school)
+
+| Item | Launch (≤10 schools) | ~100 schools |
+| --- | --- | --- |
+| Supabase Pro organisation | £20 | £20 |
+| API + worker containers (1–2 replicas at launch, autoscaling later) | £25–60 | £150–250 |
+| Static front ends on Cloudflare / Netlify | £0 | £0–20 |
+| Logs, email, domains | £5–20 | £50–100 |
+| **Total** | **~£50–100** | **~£220–390** |
+
+**Moving from today's £0 to ~£50–100 per month at launch** is the real step up. It buys backups, the UK region, no pausing, and an SLA you can sell. A handful of paying supplementary schools covers it.
+
+#### Upgrading a school between plans
+
+- Every school is its own database and every row carries `school_id`. Moving a school from the shared project to its own project is a **`pg_dump` → restore → update its placement in the control plane**.
+- That is minutes for a supplementary school, in a short maintenance window. The worker can run it as a job.
+- Downgrades work the same way in reverse.
+- The app never changes; it looks up where the school's data lives on each request.
+
+#### Same product, two school models
+
+| Setting | Supplementary | Full school |
+| --- | --- | --- |
+| Session pattern | Weekly sessions on set days, e.g. Wed + Sat. **Today this is hard-coded in `src/db/attendance-report.ts`; make it a per-school setting.** | Daily statutory AM/PM + timetabled periods |
+| Attendance codes | Present / absent / late (+ optional reasons) | Full DfE codes |
+| Grouping | Classes by year group | Forms, houses, subjects, teaching groups |
+| Typical modules | Attendance, classes, parents, **fees and payments**, registration forms, staff/HR | Attendance, timetable, behaviour, progress, incidents, comms, MIS sync |
+| Sign-in | Microsoft or Google; magic link for volunteer staff without school accounts | School SSO per §6 |
+
+#### Pricing
+
+Set prices from value and the market, not from hosting cost: hosting is a small share of either plan. As a floor:
+
+- **Supplementary:** a flat monthly fee or per-pupil bands. Hosting is ~£1. Most of the real cost is support and your time.
+- **School:** per pupil per year, as is usual for school software, with PITR, extra modules and dedicated resources as paid add-ons.
+- **Trust:** a trust platform fee plus each school's plan.
+
+Check competitor pricing (supplementary-school management tools and secondary school add-ons) before setting numbers. This review hasn't researched market prices.
