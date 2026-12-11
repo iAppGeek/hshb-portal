@@ -15,7 +15,7 @@ export default async function HrPage(): Promise<React.ReactElement> {
 
   return (
     <div>
-      <PageHeader title="HR" subtitle="Staff payroll and compliance records." />
+      <PageHeader title="HR" subtitle="Staff HR and compliance records." />
 
       <StaffPayrollList />
 

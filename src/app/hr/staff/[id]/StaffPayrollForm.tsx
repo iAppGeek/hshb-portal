@@ -363,7 +363,6 @@ export default function StaffPayrollForm({
             <TextField
               label="Update Service subscription number"
               name="dbs_update_service_number"
-              required
               defaultValue={payroll?.dbs_update_service_number}
               error={fieldError('dbs_update_service_number')}
             />
@@ -398,7 +397,7 @@ export default function StaffPayrollForm({
       />
 
       <FormActions
-        submitLabel="Save payroll record"
+        submitLabel="Save HR record"
         isPending={isPending}
         cancelHref="/hr"
         error={error ?? undefined}

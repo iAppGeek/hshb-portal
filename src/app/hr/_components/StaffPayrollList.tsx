@@ -42,15 +42,21 @@ export default async function StaffPayrollList(): Promise<React.ReactElement> {
       : null
     const notCompulsory =
       member.payroll !== null && !isDbsCompulsory(member.payroll)
+    const insufficient =
+      !notCompulsory &&
+      Boolean(member.payroll?.dbs_verified) &&
+      member.payroll?.dbs_level !== 'enhanced'
     return (
       <StatusBadge
         level={status.level}
         label={
           notCompulsory
             ? DBS_NOT_COMPULSORY_LABEL
-            : checkedOn
-              ? formatDate(checkedOn)
-              : 'Not checked'
+            : insufficient
+              ? 'DBS insufficient'
+              : checkedOn
+                ? formatDate(checkedOn)
+                : 'Not checked'
         }
         reasons={status.reasons}
       />

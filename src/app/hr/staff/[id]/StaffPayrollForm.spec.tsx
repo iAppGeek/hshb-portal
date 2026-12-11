@@ -178,7 +178,7 @@ describe('StaffPayrollForm', () => {
     fireEvent.change(input('National Insurance number'), {
       target: { value: 'AB 12 34 56 C' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save payroll record' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save HR record' }))
 
     await waitFor(() => expect(action).toHaveBeenCalled())
     const fd = action.mock.calls[0][0] as FormData
@@ -248,11 +248,11 @@ describe('StaffPayrollForm', () => {
     expect(input('Update Service renews on').value).toBe('2027-01-01')
   })
 
-  it('asks for the subscription number while on the Update Service', () => {
+  it('shows the optional subscription number field while on the Update Service', () => {
     renderForm()
 
     fireEvent.click(input('Enrolled in the DBS Update Service'))
-    expect(input('Update Service subscription number').required).toBe(true)
+    expect(input('Update Service subscription number').required).toBe(false)
     fireEvent.click(input('Enrolled in the DBS Update Service'))
     expect(
       screen.queryByLabelText(/Update Service subscription number/),
@@ -270,7 +270,7 @@ describe('StaffPayrollForm', () => {
     fireEvent.change(input('Payment funding'), {
       target: { value: 'volunteer' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save payroll record' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save HR record' }))
 
     await waitFor(() => expect(action).toHaveBeenCalled())
     const fd = action.mock.calls[0][0] as FormData
@@ -313,7 +313,7 @@ describe('StaffPayrollForm', () => {
     fireEvent.change(input('Right to work checked on'), {
       target: { value: '2026-09-01' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save payroll record' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save HR record' }))
 
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe('Enter the sort code'),
@@ -333,7 +333,7 @@ describe('StaffPayrollForm', () => {
     renderForm({ action })
 
     fillRequired()
-    fireEvent.click(screen.getByRole('button', { name: 'Save payroll record' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save HR record' }))
 
     await waitFor(() =>
       expect(input('Sort code')).toHaveAttribute('aria-invalid', 'true'),
@@ -354,7 +354,7 @@ describe('StaffPayrollForm', () => {
 
     fillRequired()
     fireEvent.click(input('DBS verified'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save payroll record' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save HR record' }))
 
     expect(action).not.toHaveBeenCalled()
   })
@@ -366,7 +366,7 @@ describe('StaffPayrollForm', () => {
       .mockResolvedValueOnce(undefined)
     renderForm({ action })
     fillRequired()
-    const save = screen.getByRole('button', { name: 'Save payroll record' })
+    const save = screen.getByRole('button', { name: 'Save HR record' })
 
     fireEvent.click(save)
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())

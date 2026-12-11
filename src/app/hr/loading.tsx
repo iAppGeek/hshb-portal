@@ -7,7 +7,7 @@ import PageHeader from '../_components/PageHeader'
 export default function HrLoading(): ReactElement {
   return (
     <div>
-      <PageHeader title="HR" subtitle="Staff payroll and compliance records." />
+      <PageHeader title="HR" subtitle="Staff HR and compliance records." />
       <TableSkeleton columns={5} rows={8} />
     </div>
   )
