@@ -68,7 +68,7 @@ test.describe('HR', () => {
     await page.getByLabel('City').fill('London')
     await page.getByLabel('Postcode').fill('N1 1AA')
     await page.getByLabel('National Insurance number').fill('AB 12 34 56 C')
-    await page.getByRole('button', { name: 'Save payroll record' }).click()
+    await page.getByRole('button', { name: 'Save HR record' }).click()
 
     await expect(page).toHaveURL('/hr')
     // A teacher with no DBS, ID or right to work check needs action
@@ -135,7 +135,7 @@ test.describe('HR', () => {
     await expect(renews).not.toHaveAttribute('required')
     await renews.fill('2099-05-01')
     await page.getByLabel('Update Service subscription number').fill('C0001')
-    await page.getByRole('button', { name: 'Save payroll record' }).click()
+    await page.getByRole('button', { name: 'Save HR record' }).click()
 
     await expect(page).toHaveURL('/hr')
     await expect(
@@ -167,7 +167,7 @@ test.describe('HR', () => {
     await page.getByLabel('City').fill('Leeds')
     await page.getByLabel('Postcode').fill('LS1 1AA')
     await page.getByLabel('Payment funding').selectOption('school')
-    await page.getByRole('button', { name: 'Save payroll record' }).click()
+    await page.getByRole('button', { name: 'Save HR record' }).click()
 
     const payrollRef = page.getByLabel('Payroll reference')
     await expect(page).toHaveURL(`/hr/staff/${staffId}`)
@@ -187,7 +187,7 @@ test.describe('HR', () => {
     await page.getByLabel('Payment funding').selectOption('volunteer')
     const dob = page.getByLabel('Date of birth')
     await dob.fill(addDays(isoToday(), 1))
-    await page.getByRole('button', { name: 'Save payroll record' }).click()
+    await page.getByRole('button', { name: 'Save HR record' }).click()
 
     await expect(page).toHaveURL(`/hr/staff/${staffId}`)
     expect(
@@ -239,6 +239,9 @@ test.describe('HR', () => {
     await loadWithFreshData(page, '/hr', async () => {
       await expect(status).toBeVisible({ timeout: 3_000 })
     })
+    await expect(
+      row.getByRole('button', { name: 'DBS insufficient' }),
+    ).toBeVisible()
 
     await status.click()
     await expect(page.getByRole('tooltip')).toContainText(

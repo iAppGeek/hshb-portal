@@ -141,7 +141,7 @@ describe('StaffPayrollPage', () => {
 
     render(await StaffPayrollPage({ params }))
 
-    expect(screen.getByText('Payroll and compliance record.')).toBeTruthy()
+    expect(screen.getByText('HR and compliance record.')).toBeTruthy()
     expect(screen.getByTestId('form').textContent).toBe(
       'has-record|Ada Admin|-|function',
     )

@@ -127,8 +127,8 @@ export function hasDbsOnRecord(record: ComplianceRecord): boolean {
 }
 
 /**
- * The HR list's DBS column: verified during the current school year. Always
- * ok for a role that does not need a DBS.
+ * The HR list's DBS column: verified during the current school year at
+ * enhanced level. Always ok for a role that does not need a DBS.
  */
 export function dbsCheckedStatus(
   record: ComplianceRecord | null,
@@ -143,6 +143,12 @@ export function dbsCheckedStatus(
     return {
       level: 'error',
       reasons: ['DBS has not been verified this school year'],
+    }
+  }
+  if (record.dbs_level !== 'enhanced') {
+    return {
+      level: 'error',
+      reasons: ['Basic DBS held; an enhanced DBS is required for this role'],
     }
   }
   return { level: 'ok', reasons: [] }

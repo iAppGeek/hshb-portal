@@ -1880,10 +1880,14 @@ describe('staffPayrollSchema', () => {
     expect(result.payroll_ref).toBeNull()
   })
 
-  it('requires the subscription number, not the renewal date, on the Update Service', () => {
-    expect(messages({ ...blank, dbs_update_service: 'on' })).toEqual([
-      'Enter the Update Service subscription number',
-    ])
+  it('treats the subscription number as optional on the Update Service', () => {
+    const withoutNumber = staffPayrollSchema.parse({
+      ...blank,
+      dbs_update_service: 'on',
+    })
+    expect(withoutNumber.dbs_update_service).toBe(true)
+    expect(withoutNumber.dbs_update_service_number).toBeNull()
+
     const result = staffPayrollSchema.parse({
       ...blank,
       dbs_update_service: 'on',
@@ -1909,13 +1913,13 @@ describe('staffPayrollSchema', () => {
     expect(
       staffPayrollSchema.parse(withoutField).dbs_update_service_number,
     ).toBeNull()
-    expect(
-      messages({
-        ...withoutField,
-        dbs_update_service: 'on',
-        dbs_renewal_due: '2027-03-01',
-      }),
-    ).toEqual(['Enter the Update Service subscription number'])
+    const enrolled = staffPayrollSchema.parse({
+      ...withoutField,
+      dbs_update_service: 'on',
+      dbs_renewal_due: '2027-03-01',
+    })
+    expect(enrolled.dbs_update_service).toBe(true)
+    expect(enrolled.dbs_update_service_number).toBeNull()
   })
 
   it('drops the subscription number when not on the Update Service', () => {

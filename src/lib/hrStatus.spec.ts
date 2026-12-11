@@ -251,6 +251,22 @@ describe('dbsCheckedStatus', () => {
       reasons: [NO_CURRENT_YEAR_MESSAGE],
     })
   })
+
+  it('is an error when a regulated role only holds a basic DBS', () => {
+    expect(dbsCheckedStatus(makeRecord({ dbs_level: 'basic' }), YEAR)).toEqual({
+      level: 'error',
+      reasons: ['Basic DBS held; an enhanced DBS is required for this role'],
+    })
+    expect(
+      dbsCheckedStatus(
+        makeRecord({ job_role: 'committee', dbs_level: 'basic' }),
+        YEAR,
+      ),
+    ).toEqual({
+      level: 'ok',
+      reasons: [],
+    })
+  })
 })
 
 describe('staffComplianceStatus', () => {

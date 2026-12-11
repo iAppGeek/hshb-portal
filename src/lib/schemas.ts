@@ -631,13 +631,6 @@ export const staffPayrollSchema = z
     requireDetails(ctx, d.payment_funding !== 'volunteer', [
       [d.payroll_ref, 'payroll_ref', 'Enter the payroll reference'],
     ])
-    requireDetails(ctx, d.dbs_update_service, [
-      [
-        d.dbs_update_service_number,
-        'dbs_update_service_number',
-        'Enter the Update Service subscription number',
-      ],
-    ])
     const hasAnyBank = Boolean(
       d.bank_account_name || d.bank_sort_code || d.bank_account_number,
     )

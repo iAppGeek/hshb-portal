@@ -18,7 +18,7 @@ import HrRecordStatus from './HrRecordStatus'
 import StaffPayrollForm from './StaffPayrollForm'
 import { saveStaffPayrollAction } from './actions'
 
-export const metadata: Metadata = { title: 'Staff Payroll' }
+export const metadata: Metadata = { title: 'Staff HR' }
 
 export default async function StaffPayrollPage({
   params,
@@ -52,8 +52,8 @@ export default async function StaffPayrollPage({
         title={`${staff.title} ${staff.first_name} ${staff.last_name}`}
         subtitle={
           payroll
-            ? 'Payroll and compliance record.'
-            : 'No payroll record yet. Role, date of birth and payment funding are required to create one.'
+            ? 'HR and compliance record.'
+            : 'No HR record yet. Role, date of birth and payment funding are required to create one.'
         }
         backHref="/hr"
         backLabel="HR"

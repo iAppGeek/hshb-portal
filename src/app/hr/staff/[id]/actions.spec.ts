@@ -219,7 +219,7 @@ describe('saveStaffPayrollAction', () => {
   it('returns a friendly error when saving fails', async () => {
     vi.mocked(upsertStaffPayroll).mockRejectedValue(new Error('down'))
     expect(await saveStaffPayrollAction('s1', makeFormData(blank))).toEqual({
-      error: 'Failed to save the payroll record. Please try again.',
+      error: 'Failed to save the HR record. Please try again.',
     })
     expect(redirect).not.toHaveBeenCalled()
   })

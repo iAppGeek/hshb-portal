@@ -173,9 +173,28 @@ describe('StaffPayrollList', () => {
       'href',
       '/hr/staff/s1',
     )
-    expect(summary.getByText('5 Sept 2026')).toBeTruthy()
+    expect(
+      summary.getByRole('button', { name: 'DBS insufficient' }),
+    ).toBeTruthy()
     fireEvent.click(summary.getByRole('button', { name: 'Action needed' }))
     expect(screen.getByRole('tooltip')).toHaveTextContent('Basic DBS held')
+  })
+
+  it('shows DBS insufficient as an error when a teacher holds a basic DBS', async () => {
+    vi.mocked(getStaffPayrollList).mockResolvedValue([
+      member(makePayroll({ ...compliant, dbs_level: 'basic' })),
+    ])
+    render(await StaffPayrollList())
+
+    const dbsButton = cell('dbs').getByRole('button', {
+      name: 'DBS insufficient',
+    })
+    expect(dbsButton.className).toContain('text-red-700')
+    expect(cell('dbs').queryByText('5 Sept 2026')).toBeNull()
+    fireEvent.click(dbsButton)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Basic DBS held; an enhanced DBS is required for this role',
+    )
   })
 
   it('flags staff without a record and links to add one', async () => {

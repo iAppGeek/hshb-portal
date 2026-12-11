@@ -45,6 +45,6 @@ export async function saveStaffPayrollAction(
       }),
     },
     redirectTo: '/hr',
-    fallbackError: 'Failed to save the payroll record. Please try again.',
+    fallbackError: 'Failed to save the HR record. Please try again.',
   })
 }
