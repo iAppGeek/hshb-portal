@@ -431,7 +431,7 @@ describe('StaffPayrollList', () => {
       screen
         .getAllByTestId(/^payroll-row-/)
         .map((r) => r.getAttribute('data-testid') ?? '')
-    const sortBy = (name: string): void =>
+    const sortBy = (name: string): void => {
       fireEvent.click(
         within(
           screen.getAllByRole('columnheader')[
@@ -439,6 +439,7 @@ describe('StaffPayrollList', () => {
           ] as HTMLElement,
         ).getByRole('button'),
       )
+    }
 
     expect(order()).toEqual([
       'payroll-row-s2',
