@@ -71,6 +71,8 @@ type FunctionalGridProps<T extends RowData> = {
   countNoun?: string
   emptyMessage: string
   frame?: 'card' | 'none'
+  rowClassName?: (row: T) => string | undefined
+  rowTestId?: (row: T) => string | undefined
 }
 
 /**
@@ -92,6 +94,8 @@ export default function FunctionalGrid<T extends RowData>({
   countNoun = 'results',
   emptyMessage,
   frame = 'card',
+  rowClassName,
+  rowTestId,
 }: FunctionalGridProps<T>): ReactElement {
   // TanStack v9 gates `getCanSort`/`getCanGlobalFilter`/`getCanFilter` on
   // `!!column.accessorFn`, even though the filtered/sorted row models call a
@@ -237,11 +241,17 @@ export default function FunctionalGrid<T extends RowData>({
                       row={row.original as T}
                       columns={rowColumns}
                       spec={stacked}
+                      className={rowClassName?.(row.original as T)}
+                      testId={rowTestId?.(row.original as T)}
                     />
                   )
                 }
                 return (
-                  <Tr key={row.id}>
+                  <Tr
+                    key={row.id}
+                    className={rowClassName?.(row.original as T)}
+                    testId={rowTestId?.(row.original as T)}
+                  >
                     {row.getAllCells().map((cell) => (
                       <Td
                         key={cell.id}

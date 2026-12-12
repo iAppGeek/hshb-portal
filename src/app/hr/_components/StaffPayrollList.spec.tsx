@@ -410,4 +410,56 @@ describe('StaffPayrollList', () => {
       'bg-red-50',
     )
   })
+
+  it('sorts by the name, DBS checked and status headers', async () => {
+    const named = (
+      id: string,
+      last: string,
+      over: Partial<StaffPayrollRow>,
+    ) => ({
+      ...member(makePayroll({ ...compliant, ...over }), id),
+      last_name: last,
+    })
+    vi.mocked(getStaffPayrollList).mockResolvedValue([
+      named('s1', 'Brown', { dbs_verified_at: '2026-09-09' }),
+      named('s2', 'Adams', { dbs_level: 'basic' }),
+      named('s3', 'Clark', { dbs_verified_at: '2026-09-02' }),
+    ])
+    render(await StaffPayrollList())
+
+    const order = (): string[] =>
+      screen
+        .getAllByTestId(/^payroll-row-/)
+        .map((r) => r.getAttribute('data-testid') ?? '')
+    const sortBy = (name: string): void => {
+      fireEvent.click(
+        within(
+          screen.getAllByRole('columnheader')[
+            ['Staff member', 'DBS checked', 'Status'].indexOf(name)
+          ] as HTMLElement,
+        ).getByRole('button'),
+      )
+    }
+
+    expect(order()).toEqual([
+      'payroll-row-s2',
+      'payroll-row-s1',
+      'payroll-row-s3',
+    ])
+    sortBy('DBS checked')
+    expect(order()).toEqual([
+      'payroll-row-s3',
+      'payroll-row-s2',
+      'payroll-row-s1',
+    ])
+    sortBy('Status')
+    expect(order()[0]).toBe('payroll-row-s2')
+    sortBy('Staff member')
+    sortBy('Staff member')
+    expect(order()).toEqual([
+      'payroll-row-s3',
+      'payroll-row-s1',
+      'payroll-row-s2',
+    ])
+  })
 })
