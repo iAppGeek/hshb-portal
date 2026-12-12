@@ -82,7 +82,9 @@ const columns: FunctionalGridColumn<StaffPayrollGridRow>[] = [
     id: 'dbs_checked',
     header: 'DBS checked',
     cell: (info) => dbsBadge(info.row.original),
+    // Errors group at one end (the top when ascending), then by check date.
     sortFn: (a, b) =>
+      LEVEL_RANK[a.original.dbsLevel] - LEVEL_RANK[b.original.dbsLevel] ||
       compareNullableText(a.original.dbsCheckedOn, b.original.dbsCheckedOn) ||
       compareName(a.original, b.original),
     meta: { className: 'whitespace-nowrap' },
