@@ -446,10 +446,11 @@ describe('StaffPayrollList', () => {
       'payroll-row-s1',
       'payroll-row-s3',
     ])
+    // Adams holds a basic DBS (an error), so errors come first, then by date
     sortBy('DBS checked')
     expect(order()).toEqual([
-      'payroll-row-s3',
       'payroll-row-s2',
+      'payroll-row-s3',
       'payroll-row-s1',
     ])
     sortBy('Status')
